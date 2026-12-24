@@ -30,7 +30,7 @@ import { processPendingDeletions, processPendingUpdates, flushAccount } from './
 import { rruleLine } from './recurrence.js';
 import { eventDateTimeFields, rruleForDtstart } from '../utils/ics-datetime.js';
 import { attendeeLines } from '../utils/ics-patch.js';
-import { attendeeInbound, assignNewEvent, assignReadEvent } from './attendee-sync/inbound.js';
+import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from './attendee-sync/inbound.js';
 import { davAccountAddresses } from './attendee-sync/directory.js';
 import { attendeesForUpload } from './attendee-sync/outbound.js';
 import { vtimezoneFor } from '../utils/vtimezone.js';
@@ -656,7 +656,7 @@ async function runSync(conn, { makeClient } = {}) {
             followInboundStartChange(conn, eventId, existing.start_datetime, when.dtstart);
             // Von einem Kalender in einen anderen verschoben (#1270): die
             // unangetastete Standard-Zuweisung zieht mit um.
-            assignReadEvent(conn, attendeeReader, reading, eventId, {
+            assignReadEventWithAttendees(conn, attendeeReader, reading, eventId, {
               fromCalRefId: existing.calendar_ref_id,
               toCalRefId: calRefId,
               toDefaultUserIds: calDefaultAssignees,
@@ -682,7 +682,7 @@ async function runSync(conn, { makeClient } = {}) {
                   WHERE external_calendar_id = ? AND external_source = 'apple' ORDER BY id LIMIT 1
                 `).get(ev.seriesUid)?.id ?? null
               : null;
-            assignNewEvent(conn, attendeeReader, reading, eventId, { seriesId, defaultUserIds: calDefaultAssignees });
+            assignNewEventWithAttendees(conn, attendeeReader, reading, eventId, { seriesId, defaultUserIds: calDefaultAssignees });
           }
 
           // EXDATE + ersetzte Override-Termine als Instanz-Ausnahmen ablegen,

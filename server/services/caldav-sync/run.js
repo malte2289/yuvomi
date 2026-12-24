@@ -16,7 +16,7 @@ import * as outbound from '../calendar-outbound/index.js';
 import {
   processPendingDeletions, processPendingUpdates, flushAccount, ObjectIndex,
 } from '../caldav-outbound.js';
-import { attendeeInbound, assignNewEvent, assignReadEvent } from '../attendee-sync/inbound.js';
+import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from '../attendee-sync/inbound.js';
 import { davAccountAddresses } from '../attendee-sync/directory.js';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import {
@@ -845,7 +845,7 @@ function applyInboundEvent(inbound, acc, cal, obj, ev) {
       if (updProviderStatus.run(providerStatus, existing.id, providerStatus).changes > 0) changed = true;
       // Von einem Kalender in einen anderen verschoben (#1270): die
       // unangetastete Standard-Zuweisung zieht mit um.
-      if (assignReadEvent(conn, acc.attendeeReader, reading, eventId, {
+      if (assignReadEventWithAttendees(conn, acc.attendeeReader, reading, eventId, {
         fromCalRefId: existing.calendar_ref_id,
         toCalRefId: calRefId,
         toDefaultUserIds: cal.calDefaultAssignees,
@@ -862,7 +862,7 @@ function applyInboundEvent(inbound, acc, cal, obj, ev) {
       // Standard-Zuweisung dieses Kalenders (#459) auf den neuen
       // Termin; eine Ausnahme einer Serie erbt deren Zuweisung (#2202).
       const seriesId = ev.seriesUid ? selSeriesRow.get(ev.seriesUid, account.id)?.id ?? null : null;
-      assignNewEvent(conn, acc.attendeeReader, reading, eventId, { seriesId, defaultUserIds: cal.calDefaultAssignees });
+      assignNewEventWithAttendees(conn, acc.attendeeReader, reading, eventId, { seriesId, defaultUserIds: cal.calDefaultAssignees });
     }
 
     // EXDATE + ersetzte Override-Termine als Instanz-Ausnahmen ablegen,

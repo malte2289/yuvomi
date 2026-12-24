@@ -110,7 +110,7 @@ export function attendeeInbound(conn, accountAddresses = []) {
  * @param {Parameters<typeof reassignDefaultOnCalendarMove>[2]} move
  * @returns {boolean} whether the attendee list changed the assignment
  */
-export function assignReadEvent(conn, reader, reading, eventId, move) {
+export function assignReadEventWithAttendees(conn, reader, reading, eventId, move) {
   if (!reading?.present.size) reassignDefaultOnCalendarMove(conn, eventId, move);
   return reading ? !!reader?.apply(eventId, reading) : false;
 }
@@ -125,7 +125,7 @@ export function assignReadEvent(conn, reader, reading, eventId, move) {
  * @param {number} eventId
  * @param {{ seriesId: number|null, defaultUserIds: number[] }} assignment
  */
-export function assignNewEvent(conn, reader, reading, eventId, { seriesId, defaultUserIds }) {
+export function assignNewEventWithAttendees(conn, reader, reading, eventId, { seriesId, defaultUserIds }) {
   assignNewOverride(conn, eventId, seriesId, reading?.present.size ? [] : defaultUserIds);
   if (reading) reader?.apply(eventId, reading, { seriesId });
 }
