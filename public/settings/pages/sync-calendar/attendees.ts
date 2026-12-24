@@ -26,7 +26,6 @@ export function attendeesSection(): Markup {
         attrs: { id: SWITCH_ID, disabled: true, 'aria-describedby': `${SWITCH_ID}-hint` },
       })}</div>
       <p class="form-hint settings-group__footer" id="${SWITCH_ID}-hint">${t('settings.sync.attendeesHint')}</p>
-      <p class="form-hint settings-group__footer">${t('settings.sync.attendeesHintMore')}</p>
     </section>`;
 }
 
