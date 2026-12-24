@@ -665,15 +665,15 @@ export function reloadEvent(conn, eventId) {
  * @param {object}      requested      die Zeile, auf deren Ziel der Umzug beruhte.
  *   Gleich `sent`, wenn Umzug und Änderung ein Aufruf sind (CalDAV); älter, wenn
  *   ein Provider erst verschiebt und danach getrennt patcht (Google).
- * @param {{ snapshot?: string|null, attendees?: import('../attendee-sync/outbound.js').AttendeePlan|null }} [booking]  `snapshot`: der Sende-
+ * @param {{ snapshot?: string|null, sentPlan?: import('../attendee-sync/outbound.js').AttendeePlan|null }} [booking]  `snapshot`: der Sende-
  *   Schnappschuss dieses Aufrufs (#1956, services/outbound-echo.js), im selben
  *   Schreibvorgang gebucht. Fehlt er (ein Umzug ohne gesendete Felder), bleibt
- *   die Spalte, wie sie ist. `attendees`: die mitgesendete Änderung der Teilnehmer.
+ *   die Spalte, wie sie ist. `sentPlan`: die mitgesendete Änderung der Teilnehmer.
  */
-export function settleOutbound(conn, sent, handledMoveTo = null, requested = sent, { snapshot, attendees = null } = {}) {
+export function settleOutbound(conn, sent, handledMoveTo = null, requested = sent, { snapshot, sentPlan = null } = {}) {
   const now = reloadEvent(conn, sent.id);
   if (!now) return;
-  const attendeesWait = settleAttendeePlan(conn, now.id, attendees);
+  const attendeesWait = settleAttendeePlan(conn, now.id, sentPlan);
   const edited = mirroredFieldsChanged(sent, now) || attendeesWait;
   let nextMove = (now.outbound_move_to ?? null) !== handledMoveTo ? now.outbound_move_to : null;
   // Einen Zielwechsel während eines Umzugs hat die Route noch gegen die QUELLE

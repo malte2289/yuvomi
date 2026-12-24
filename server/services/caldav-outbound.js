@@ -616,8 +616,8 @@ export async function processPendingUpdates(conn, client, source, objectIndex, c
       continue;
     }
 
-    const attendees = attendeePlan(conn, event.id);
-    const patched = icsWithAttendees(conn, fresh, attendees, withFields);
+    const plan = attendeePlan(conn, event.id);
+    const patched = icsWithAttendees(conn, fresh, plan, withFields);
 
     // Nach einer kontoweiten Absage in diesem Durchgang: nichts senden (#1863).
     if (stop.blocks(collectionUrlOf(url))) continue;
@@ -741,7 +741,7 @@ export async function processPendingUpdates(conn, client, source, objectIndex, c
             source, calendarExternalId: moveTo, eventExternalId: event.external_calendar_id, accountId,
           });
           // Mit dem Anlegen ging der Patch hinaus: sein Schnappschuss (#1956).
-          outbound.settleOutbound(conn, fresh, moveTo, fresh, { snapshot: icsSnapshot(fresh, patched, event.external_calendar_id, zone), attendees });
+          outbound.settleOutbound(conn, fresh, moveTo, fresh, { snapshot: icsSnapshot(fresh, patched, event.external_calendar_id, zone), sentPlan: plan });
           done++;
           continue; // der Patch ist mit dem Anlegen bereits geschrieben
         } catch (err) {
@@ -770,7 +770,7 @@ export async function processPendingUpdates(conn, client, source, objectIndex, c
       // Die Adresse kam aus dem Abruf; die Zeile merkt sich die, an der ihr
       // Objekt wirklich liegt.
       if (index && url !== event.external_object_url) outbound.recordObjectUrl(conn, event.id, url);
-      outbound.settleOutbound(conn, fresh, null, fresh, { snapshot: icsSnapshot(fresh, patched, event.external_calendar_id, zone), attendees });
+      outbound.settleOutbound(conn, fresh, null, fresh, { snapshot: icsSnapshot(fresh, patched, event.external_calendar_id, zone), sentPlan: plan });
       done++;
     } catch (err) {
       outbound.handleUpdateError(conn, err, event, 'update', label(source), (/** @type {number} */ id) => outbound.clearOutbound(conn, id), dav(collectionUrlOf(url)));

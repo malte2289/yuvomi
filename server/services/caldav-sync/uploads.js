@@ -222,8 +222,8 @@ export async function uploadWaitingEvents(conn, client, account, serverCalendars
       }
 
       const uid     = outbound.eventUidFor(conn, event.id);
-      const attendees = attendeesForUpload(conn, event.id);
-      const icsData = buildCalDAVICS(conn, event, householdZone, attendees?.people);
+      const upload = attendeesForUpload(conn, event.id);
+      const icsData = buildCalDAVICS(conn, event, householdZone, upload?.people);
 
       // Upload to CalDAV. Ein 412 auf den eigenen Namen ist der eigene
       // frühere Upload und wird übernommen (uploadNewEvent).
@@ -239,7 +239,7 @@ export async function uploadWaitingEvents(conn, client, account, serverCalendars
       const booked = outbound.bookEventUpload(conn, event, {
         source: 'caldav', uid, objectUrl, calRefId, adopted, accountId: account.id,
         calendarUrl: event.target_caldav_calendar_url,
-        snapshot: icsSnapshot(event, icsData, uid, householdZone), attendees,
+        snapshot: icsSnapshot(event, icsData, uid, householdZone), attendeeUpload: upload,
       });
       if (booked !== 'mirrored') continue;
 

@@ -26,6 +26,24 @@ export function attendeeSyncEnabled(conn) {
 }
 
 /**
+ * The user name of a CalDAV or iCloud account; often the address its events are
+ * organized under.
+ * @param {Connection} conn
+ * @param {string} source
+ * @param {number|null} [accountId]
+ * @returns {(string|null)[]}
+ */
+export function davAccountAddresses(conn, source, accountId = null) {
+  if (source === 'apple') {
+    return [
+      conn.prepare("SELECT value FROM sync_config WHERE key = 'apple_username'").get()?.value ?? null,
+      process.env.APPLE_USERNAME ?? null,
+    ];
+  }
+  return [conn.prepare('SELECT username FROM caldav_accounts WHERE id = ?').get(accountId)?.username ?? null];
+}
+
+/**
  * The household as the attendee lists see it, or `null` while the setting is off.
  * An address two members share names neither of them.
  *

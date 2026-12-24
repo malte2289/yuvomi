@@ -180,7 +180,7 @@ export function markEventUploaded(conn, eventId, { source, uid, objectUrl, calRe
  * @param {import('./queue.js').Connection} conn
  * @param {object} sent  die Zeile, aus der die Anfrage gebaut wurde
  * @param {object} what  wie `markEventUploaded`, dazu `calendarUrl`
- * @param {{ ids: number[] }|null} [what.attendees]  die Zuweisung, die mit hinaufging
+ * @param {{ ids: number[] }|null} [what.attendeeUpload]  die Zuweisung, die mit hinaufging
  * @param {(row: object) => boolean} [what.wantsUploadHere]  wartet die Zeile
  *   JETZT noch auf diesen Upload? Die Antwort gibt die Auswahl, aus der der
  *   Aufrufer seine Termine nimmt - keine zweite, ähnliche Bedingung hier
@@ -188,7 +188,7 @@ export function markEventUploaded(conn, eventId, { source, uid, objectUrl, calRe
  *   dessen Antwort nie ankam). Ohne sie entscheidet allein das Ziel.
  * @returns {'mirrored'|'deleted'|'released'|'unchanged'}
  */
-export function bookEventUpload(conn, sent, { source, uid, objectUrl, calRefId, calendarUrl, adopted = false, accountId = null, wantsUploadHere = null, snapshot, attendees = null }) {
+export function bookEventUpload(conn, sent, { source, uid, objectUrl, calRefId, calendarUrl, adopted = false, accountId = null, wantsUploadHere = null, snapshot, attendeeUpload = null }) {
   const booked = () => settleUploadAttempt(conn, { source, accountId, kind: 'event', rowId: sent.id, collectionUrl: calendarUrl });
   const now = reloadEvent(conn, sent.id);
   if (!now) {
@@ -222,7 +222,7 @@ export function bookEventUpload(conn, sent, { source, uid, objectUrl, calRefId, 
   booked();
   // Wer seit dem Bauen der Anfrage dazukam oder ging, geht als Änderung hinterher;
   // nach einer Übernahme ist offen, wen der frühere Upload nannte.
-  if (attendees && noteAttendeeChanges(conn, now.id, adopted ? [] : attendees.ids)) markOutbound(conn, now.id, { dirty: true });
+  if (attendeeUpload && noteAttendeeChanges(conn, now.id, adopted ? [] : attendeeUpload.ids)) markOutbound(conn, now.id, { dirty: true });
   if (wanted.moveTo) {
     log.info(`The target of event ${sent.id} was changed while its upload was in flight, queued its move to ${wanted.moveTo}.`);
   }

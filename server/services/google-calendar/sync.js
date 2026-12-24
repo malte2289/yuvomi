@@ -10,10 +10,10 @@ import * as outbound from '../calendar-outbound/index.js';
 import { authoredAfterInbound } from '../outbound-dtstart.js';
 import { googleReading, isEcho } from '../outbound-echo.js';
 import {
-  assignNewOverride, calendarDefaultAssignees, reassignDefaultOnCalendarMove,
+  calendarDefaultAssignees,
 } from '../sync-assignment.js';
 import { attendeeSyncEnabled, googleAttendeeList, isGuestCopy } from '../attendee-sync/directory.js';
-import { attendeeInbound } from '../attendee-sync/inbound.js';
+import { attendeeInbound, assignNewEvent, assignReadEvent } from '../attendee-sync/inbound.js';
 import { recordSyncOutcome, withSyncOutcome } from '../sync-outcome.js';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import { shiftDateKey } from '../../utils/timezone.js';
@@ -419,7 +419,7 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
 
     // Haushaltsmitglieder unter den Teilnehmern; null, solange der Abgleich aus ist.
     const list = attendeeReader ? googleAttendeeList(item) : null;
-    const people = list ? attendeeReader?.read(list) ?? null : null;
+    const reading = list ? attendeeReader?.read(list) ?? null : null;
     // Wer als Teilnehmer eingetragen ist, hat bei Google eine Kopie unter derselben ID
     // im eigenen Kalender. Ist auch der verbunden, bleibt der Termin beim Organisator:
     // eine Änderung an der Kopie erreichte das Original nicht.
@@ -488,12 +488,11 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
       followInboundStartChange(conn, existing.id, existing.start_datetime, startDt);
       // Von einem Kalender in einen anderen verschoben (#1270): die unangetastete
       // Standard-Zuweisung zieht mit um.
-      if (!people?.present.size) reassignDefaultOnCalendarMove(conn, existing.id, {
+      assignReadEvent(conn, attendeeReader, reading, existing.id, {
         fromCalRefId: existing.calendar_ref_id,
         toCalRefId: calRefId,
         toDefaultUserIds: defaultAssignees,
       });
-      if (people) attendeeReader?.apply(existing.id, people);
     } else {
       // Ohne Nutzer gibt es niemanden, dem der Termin gehören könnte. Die Zweige
       // darüber - Aktualisierung und Löschung - kommen ohne ihn aus und laufen
@@ -509,8 +508,7 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
       // sonst gilt die Standard-Person des Kalenders.
       const series = item.recurringEventId ? findLocal.get(item.recurringEventId) : null;
       const eventId = Number(inserted.lastInsertRowid);
-      assignNewOverride(conn, eventId, series?.id ?? null, people?.present.size ? [] : defaultAssignees);
-      if (people) attendeeReader?.apply(eventId, people, { seriesId: series?.id ?? null });
+      assignNewEvent(conn, attendeeReader, reading, eventId, { seriesId: series?.id ?? null, defaultUserIds: defaultAssignees });
     }
 
     // EXDATEs, die Google an der Serie selbst führt, als Ausnahmen ablegen.
