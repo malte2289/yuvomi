@@ -143,6 +143,9 @@ export const PRIVATE_USER_COLUMNS = new Set([
   'external_calendar_assignees.user_id',
   'ics_subscription_assignees.user_id',
   'caldav_reminder_assignees.user_id',
+  // Der Merkstand des Teilnehmer-Abgleichs: Buchhaltung des Syncs. Die Spur ist
+  // die Zuweisung (`event_assignments`), und die steht nicht hier.
+  'event_attendee_sync.user_id',
   // Dasselbe gilt fuer die Kontozeile: ein eroeffnetes, nie benutztes Konto.
   'reward_money_accounts.user_id',
   'note_categories.owner_user_id',

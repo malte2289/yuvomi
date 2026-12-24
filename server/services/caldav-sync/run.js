@@ -16,6 +16,8 @@ import * as outbound from '../calendar-outbound/index.js';
 import {
   processPendingDeletions, processPendingUpdates, flushAccount, ObjectIndex,
 } from '../caldav-outbound.js';
+import { attendeeInbound } from '../attendee-sync/inbound.js';
+import { davAccountAddresses } from '../attendee-sync/outbound.js';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import {
   createCalDAVClient, supportsComponent, withAccountOrigin,
@@ -151,6 +153,7 @@ async function runSync(conn, { createClient } = {}) {
  * @property {number} changedCount
  * @property {Set<string>} accountUids
  * @property {ObjectIndex} objectIndex
+ * @property {ReturnType<typeof attendeeInbound>} attendees  null, solange der Abgleich aus ist
  * @property {ReturnType<typeof outbound.pendingDeletionGuard>} awaitsDeletion
  */
 
@@ -452,6 +455,7 @@ async function syncAccount(account, makeClient, inbound) {
     // UID → das Kalenderobjekt, in dem sie steht (#593). Ausgehende Löschungen
     // brauchen dessen URL, Änderungen zusätzlich seinen Originalinhalt.
     objectIndex: new ObjectIndex(),
+    attendees: attendeeInbound(conn, davAccountAddresses(conn, 'caldav', account.id)),
     awaitsDeletion: readDeletionGuard(),
   };
   let processedObjects = 0; // Zähler für den Event-Loop-Yield (#519)
@@ -787,6 +791,8 @@ function applyInboundEvent(inbound, acc, cal, obj, ev) {
       return;
     }
 
+    // Haushaltsmitglieder unter den Teilnehmern; null, solange der Abgleich aus ist.
+    const people = acc.attendees?.read(ev) ?? null;
     let eventId;
     // Ob dieser Termin den lokalen Stand wirklich verändert hat. Nur
     // das zählt als Änderung, nicht das bloße Wiedersehen.
@@ -839,11 +845,12 @@ function applyInboundEvent(inbound, acc, cal, obj, ev) {
       if (updProviderStatus.run(providerStatus, existing.id, providerStatus).changes > 0) changed = true;
       // Von einem Kalender in einen anderen verschoben (#1270): die
       // unangetastete Standard-Zuweisung zieht mit um.
-      reassignDefaultOnCalendarMove(conn, eventId, {
+      if (!people?.present.size) reassignDefaultOnCalendarMove(conn, eventId, {
         fromCalRefId: existing.calendar_ref_id,
         toCalRefId: calRefId,
         toDefaultUserIds: cal.calDefaultAssignees,
       });
+      if (people && acc.attendees?.apply(eventId, people)) changed = true;
     } else {
       // Insert
       const inserted = insEvent.run(
@@ -856,7 +863,8 @@ function applyInboundEvent(inbound, acc, cal, obj, ev) {
       // Standard-Zuweisung dieses Kalenders (#459) auf den neuen
       // Termin; eine Ausnahme einer Serie erbt deren Zuweisung (#2202).
       const seriesId = ev.seriesUid ? selSeriesRow.get(ev.seriesUid, account.id)?.id ?? null : null;
-      assignNewOverride(conn, eventId, seriesId, cal.calDefaultAssignees);
+      assignNewOverride(conn, eventId, seriesId, people?.present.size ? [] : cal.calDefaultAssignees);
+      if (people) acc.attendees?.apply(eventId, people, { seriesId });
     }
 
     // EXDATE + ersetzte Override-Termine als Instanz-Ausnahmen ablegen,

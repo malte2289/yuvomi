@@ -3262,6 +3262,11 @@
         "apiTokensMcpHint": "Các token này cũng hoạt động như token Bearer cho điểm cuối MCP tại /mcp (ví dụ trong Claude Desktop, để tạo công việc, món hàng cần mua và sự kiện bằng AI).",
         "sync": {
             "defaultAssigneeNone": "Không có",
+            "attendeesTitle": "Người tham dự",
+            "attendeesLabel": "Đồng bộ người tham dự với phân công",
+            "attendeesHint": "Thành viên gia đình có trong danh sách người tham dự của một sự kiện đã đồng bộ sẽ được giao sự kiện đó, và phân công đã thay đổi được gửi lại lịch. Thành viên được nhận ra qua địa chỉ email trong liên hệ của họ.",
+            "attendeesHintMore": "Sự kiện có người tham dự hoặc người tổ chức ngoài gia đình chỉ được đọc: danh sách người tham dự không bao giờ bị thay đổi. Lịch đã đăng ký cũng chỉ được đọc, và không áp dụng cho Outlook.",
+            "attendeesSaved": "Đã lưu cài đặt người tham dự.",
             "backfillTitle": "Bổ sung người được giao",
             "backfillDescription": "Người được giao mặc định chỉ áp dụng cho các lịch hẹn được nhập sau khi thiết lập. Tại đây bạn có thể áp dụng một lần cho các lịch hẹn đã được nhập từ tất cả tài khoản.",
             "backfillAction": "Áp dụng cho lịch hẹn hiện có",

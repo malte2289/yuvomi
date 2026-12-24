@@ -3486,6 +3486,11 @@
         "apiTokensMcpHint": "Te tokeny działają również jako tokeny Bearer dla punktu końcowego MCP pod adresem /mcp (np. w Claude Desktop, aby tworzyć zadania, produkty na liście zakupów i wydarzenia za pomocą AI).",
         "sync": {
             "defaultAssigneeNone": "Brak",
+            "attendeesTitle": "Uczestnicy",
+            "attendeesLabel": "Synchronizuj uczestników z przypisaniem",
+            "attendeesHint": "Domownicy z listy uczestników zsynchronizowanego wydarzenia są do niego przypisywani, a zmienione przypisanie wraca do kalendarza. Domownicy są rozpoznawani po adresie e-mail w swoim kontakcie.",
+            "attendeesHintMore": "Wydarzenie z uczestnikami lub organizatorem spoza domu jest tylko odczytywane: jego lista uczestników nigdy się nie zmienia. Subskrybowane kalendarze też są tylko odczytywane, a Outlook nie jest objęty.",
+            "attendeesSaved": "Zapisano ustawienie uczestników.",
             "backfillTitle": "Uzupełnij przypisania",
             "backfillDescription": "Domyślne przypisanie dotyczy tylko terminów pobranych po jego ustawieniu. Tutaj możesz jednorazowo zastosować je do terminów już pobranych ze wszystkich kont.",
             "backfillAction": "Zastosuj do istniejących terminów",

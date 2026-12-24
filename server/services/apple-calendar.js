@@ -29,6 +29,9 @@ import { assertUploadNotesReadable, dropUploadAttemptsOf } from './caldav-upload
 import { processPendingDeletions, processPendingUpdates, flushAccount } from './caldav-outbound.js';
 import { rruleLine } from './recurrence.js';
 import { eventDateTimeFields, rruleForDtstart } from '../utils/ics-datetime.js';
+import { attendeeLines } from '../utils/ics-patch.js';
+import { attendeeInbound } from './attendee-sync/inbound.js';
+import { attendeesForUpload, davAccountAddresses } from './attendee-sync/outbound.js';
 import { vtimezoneFor } from '../utils/vtimezone.js';
 import { householdTimeZone } from '../utils/timezone.js';
 import { createCalDAVClient, createUploadGate, supportsComponent, acceptsNewEntries } from '../utils/caldav-client.js';
@@ -226,7 +229,7 @@ async function testConnection(conn) {
  * @param {{ id, title, description, start_datetime, end_datetime, all_day, location, recurrence_rule }} event
  * @returns {string}
  */
-function buildICS(conn, event, householdZone = null) {
+function buildICS(conn, event, householdZone = null, people = undefined) {
   // Gebaut wird nur für einen Termin, der noch NICHT oben liegt; seine UID
   // trägt die Kennung dieser Installation (own-uid.js). Bereits gespiegelte
   // Termine behalten `oikos-…@oikos.local` auf dem Server und in
@@ -272,6 +275,8 @@ function buildICS(conn, event, householdZone = null) {
   if (event.recurrence_rule) {
     lines.push(rruleLine(rruleForDtstart(outboundRecurrenceRule(event), when)));
   }
+
+  lines.push(...attendeeLines(people));
 
   lines.push('END:VEVENT', 'END:VCALENDAR');
   return lines.join('\r\n');
@@ -393,7 +398,8 @@ async function uploadLocalEvents(conn, client, defaultCal, { stop = null, stillW
     const [event] = collectLocalOutboundEvents(conn, listed.id);
     if (!event) continue;
     try {
-      const icsData = buildICS(conn, event, householdZone);
+      const attendees = attendeesForUpload(conn, event.id);
+      const icsData = buildICS(conn, event, householdZone, attendees?.people);
       const uid     = outbound.eventUidFor(conn, event.id);
 
       // Ein 412 auf den eigenen Namen ist der eigene frühere Upload und wird
@@ -412,7 +418,7 @@ async function uploadLocalEvents(conn, client, defaultCal, { stop = null, stillW
       // wurde, bleibt lokal, und sein Objekt wird wieder entfernt.
       outbound.bookEventUpload(conn, event, {
         source: 'apple', uid, objectUrl, calRefId, adopted, calendarUrl: defaultCal.url,
-        wantsUploadHere: stillWantsUpload, snapshot: icsSnapshot(event, icsData, uid, householdZone),
+        wantsUploadHere: stillWantsUpload, snapshot: icsSnapshot(event, icsData, uid, householdZone), attendees,
       });
     } catch (err) {
       if (!uploadGate.refused(defaultCal.url, err)) {
@@ -483,6 +489,7 @@ async function runSync(conn, { makeClient } = {}) {
   // UIDs. Kalender, deren Fetch fehlschlägt, landen hier nicht und werden nie geprunt.
   const fetchedCalendars = [];
   const accountUids = new Set();
+  const attendeeReader = attendeeInbound(conn, davAccountAddresses(conn, 'apple'));
   // UID → das Kalenderobjekt, in dem sie steht (#593). Ausgehende Löschungen
   // brauchen dessen URL, Änderungen zusätzlich seinen Originalinhalt.
   const objectIndex     = new Map();
@@ -598,6 +605,8 @@ async function runSync(conn, { makeClient } = {}) {
           // Inbound nicht mit dem alten Serverstand überschreiben (#593).
           if (existing?.outbound_dirty) continue;
 
+          // Haushaltsmitglieder unter den Teilnehmern; null, solange der Abgleich aus ist.
+          const people = attendeeReader?.read(/** @type {any} */ (ev)) ?? null;
           let eventId;
           if (existing) {
             // color nur überschreiben, solange der Nutzer nicht lokal umgefärbt
@@ -646,11 +655,12 @@ async function runSync(conn, { makeClient } = {}) {
             followInboundStartChange(conn, eventId, existing.start_datetime, when.dtstart);
             // Von einem Kalender in einen anderen verschoben (#1270): die
             // unangetastete Standard-Zuweisung zieht mit um.
-            reassignDefaultOnCalendarMove(conn, eventId, {
+            if (!people?.present.size) reassignDefaultOnCalendarMove(conn, eventId, {
               fromCalRefId: existing.calendar_ref_id,
               toCalRefId: calRefId,
               toDefaultUserIds: calDefaultAssignees,
             });
+            if (people) attendeeReader?.apply(eventId, people);
           } else {
             const inserted = conn.prepare(`
               INSERT INTO calendar_events
@@ -672,7 +682,8 @@ async function runSync(conn, { makeClient } = {}) {
                   WHERE external_calendar_id = ? AND external_source = 'apple' ORDER BY id LIMIT 1
                 `).get(ev.seriesUid)?.id ?? null
               : null;
-            assignNewOverride(conn, eventId, seriesId, calDefaultAssignees);
+            assignNewOverride(conn, eventId, seriesId, people?.present.size ? [] : calDefaultAssignees);
+            if (people) attendeeReader?.apply(eventId, people, { seriesId });
           }
 
           // EXDATE + ersetzte Override-Termine als Instanz-Ausnahmen ablegen,

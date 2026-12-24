@@ -8,6 +8,8 @@ import { createLogger } from '../../logger.js';
 import { upsertExternalCalendar } from '../external-calendars.js';
 import * as outbound from '../calendar-outbound/index.js';
 import { escapeICSText } from '../../utils/ics-format.js';
+import { attendeeLines } from '../../utils/ics-patch.js';
+import { attendeesForUpload } from '../attendee-sync/outbound.js';
 import { eventDateTimeFields, rruleForDtstart } from '../../utils/ics-datetime.js';
 import { vtimezoneFor } from '../../utils/vtimezone.js';
 import { householdTimeZone } from '../../utils/timezone.js';
@@ -23,7 +25,7 @@ import { icsSnapshot } from '../outbound-echo.js';
 const log = createLogger('CalDAV');
 
 /** @param {Connection} conn */
-export function buildCalDAVICS(conn, event, householdZone = null) {
+export function buildCalDAVICS(conn, event, householdZone = null, people = undefined) {
   const uid  = outbound.eventUidFor(conn, event.id);
   const now  = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   // Die Zeiten und ihre Zone bestimmt eventDateTimeFields; bis #938 stand hier
@@ -62,6 +64,8 @@ export function buildCalDAVICS(conn, event, householdZone = null) {
   if (event.recurrence_rule) {
     lines.push(rruleLine(rruleForDtstart(outboundRecurrenceRule(event), when)));
   }
+
+  lines.push(...attendeeLines(people));
 
   lines.push('END:VEVENT', 'END:VCALENDAR');
   return lines.join('\r\n');
@@ -218,7 +222,8 @@ export async function uploadWaitingEvents(conn, client, account, serverCalendars
       }
 
       const uid     = outbound.eventUidFor(conn, event.id);
-      const icsData = buildCalDAVICS(conn, event, householdZone);
+      const attendees = attendeesForUpload(conn, event.id);
+      const icsData = buildCalDAVICS(conn, event, householdZone, attendees?.people);
 
       // Upload to CalDAV. Ein 412 auf den eigenen Namen ist der eigene
       // frühere Upload und wird übernommen (uploadNewEvent).
@@ -234,7 +239,7 @@ export async function uploadWaitingEvents(conn, client, account, serverCalendars
       const booked = outbound.bookEventUpload(conn, event, {
         source: 'caldav', uid, objectUrl, calRefId, adopted, accountId: account.id,
         calendarUrl: event.target_caldav_calendar_url,
-        snapshot: icsSnapshot(event, icsData, uid, householdZone),
+        snapshot: icsSnapshot(event, icsData, uid, householdZone), attendees,
       });
       if (booked !== 'mirrored') continue;
 

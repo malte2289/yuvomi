@@ -17,6 +17,7 @@ import { withTx } from '../db/tx.ts';
 import { assignDefaultToEvent, settlePastInheritedReminders } from './sync-assignment.js';
 import { assigneeFields, readAllDefaultAssignees, readDefaultAssignees, validateAssigneeIds, writeDefaultAssignees } from './default-assignees.js';
 import { setEventAssignments } from './event-assignments.ts';
+import { attendeeInbound } from './attendee-sync/inbound.js';
 import { remindAtCompareKey } from '../utils/reminder-schedule.js';
 import { parseICS, createExpansionBudget, expandRRULE, IcsLimitError, MAX_ICS_ENTRIES, normalizeRecurrenceOverrides, providerStatusOf } from './ics-parser.js';
 import { isBlockedAddress, readPrivateNetworkOptIn, createGuardedLookup, BlockedAddressError } from '../utils/ssrf.js';
@@ -228,7 +229,7 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
     // wird. Ein unveränderter Lauf würde also weiterhin schreiben, nur für
     // changes und total_changes() unsichtbar.
     const findExisting = database.prepare(`
-      SELECT id, start_datetime FROM calendar_events
+      SELECT id, start_datetime, user_modified FROM calendar_events
       WHERE subscription_id = ? AND external_calendar_id = ?
     `);
 
@@ -289,6 +290,10 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
     // im Regelfall aber keine einzige Änderung.
     let changedEvents = 0;
 
+    // Haushaltsmitglieder unter den Teilnehmern; null, solange der Abgleich aus ist.
+    const attendeeReader = attendeeInbound(database);
+    const withPeople = new Set();
+
     withTx(database, () => {
       for (const ev of flatEvents) {
         try {
@@ -298,6 +303,7 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
           // Lesepfad liefert sie als cal_color aus ics_subscriptions nach.
           const color    = ev.color ?? null;
           const existing = findExisting.get(sub.id, ev.uid);
+          const people   = attendeeReader?.read(ev) ?? null;
           // Der Feed-Stand in genau der Form, die der Reset zurückschreibt.
           const feedOriginal = JSON.stringify({
             title:          ev.summary     ?? null,
@@ -323,10 +329,14 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
             // das UPDATE griff - eine lokal bearbeitete Zeile (user_modified)
             // behaelt ihren Start und damit auch ihre Erinnerungen.
             if (updated) followInboundStartChange(database, existing.id, existing.start_datetime, ev.dtstart);
+            // Wie die Felder: ein lokal bearbeiteter Termin folgt dem Feed nicht mehr.
+            if (people && !existing.user_modified && attendeeReader?.apply(existing.id, people)) changedEvents++;
           } else {
-            insertEvent.run(ev.summary, ev.description, ev.dtstart, ev.dtend,
+            const inserted = insertEvent.run(ev.summary, ev.description, ev.dtstart, ev.dtend,
               ev.allDay ? 1 : 0, ev.location, color, ev.uid, sub.id, ev.rrule, createdBy, feedOriginal,
               providerStatusOf(ev));
+            if (people) attendeeReader?.apply(Number(inserted.lastInsertRowid), people);
+            if (people?.present.size) withPeople.add(ev.uid);
             changedEvents++;
           }
         } catch (err) { log.error(`Upsert UID ${ev.uid}: ${err.message}`); }
@@ -337,7 +347,7 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
       const defaultAssignees = readDefaultAssignees(database, 'subscription', sub.id);
       if (defaultAssignees.length) {
         for (const ev of flatEvents) {
-          if (existingUids.has(ev.uid)) continue;
+          if (existingUids.has(ev.uid) || withPeople.has(ev.uid)) continue;
           const row = database.prepare(
             'SELECT id FROM calendar_events WHERE subscription_id = ? AND external_calendar_id = ?'
           ).get(sub.id, ev.uid);
