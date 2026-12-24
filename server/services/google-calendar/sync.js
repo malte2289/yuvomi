@@ -13,7 +13,7 @@ import {
   calendarDefaultAssignees,
 } from '../sync-assignment.js';
 import { attendeeSyncEnabled, googleAttendeeList, isGuestCopy } from '../attendee-sync/directory.js';
-import { attendeeInbound, assignNewEvent, assignReadEvent } from '../attendee-sync/inbound.js';
+import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from '../attendee-sync/inbound.js';
 import { recordSyncOutcome, withSyncOutcome } from '../sync-outcome.js';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import { shiftDateKey } from '../../utils/timezone.js';
@@ -488,7 +488,7 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
       followInboundStartChange(conn, existing.id, existing.start_datetime, startDt);
       // Von einem Kalender in einen anderen verschoben (#1270): die unangetastete
       // Standard-Zuweisung zieht mit um.
-      assignReadEvent(conn, attendeeReader, reading, existing.id, {
+      assignReadEventWithAttendees(conn, attendeeReader, reading, existing.id, {
         fromCalRefId: existing.calendar_ref_id,
         toCalRefId: calRefId,
         toDefaultUserIds: defaultAssignees,
@@ -508,7 +508,7 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
       // sonst gilt die Standard-Person des Kalenders.
       const series = item.recurringEventId ? findLocal.get(item.recurringEventId) : null;
       const eventId = Number(inserted.lastInsertRowid);
-      assignNewEvent(conn, attendeeReader, reading, eventId, { seriesId: series?.id ?? null, defaultUserIds: defaultAssignees });
+      assignNewEventWithAttendees(conn, attendeeReader, reading, eventId, { seriesId: series?.id ?? null, defaultUserIds: defaultAssignees });
     }
 
     // EXDATEs, die Google an der Serie selbst führt, als Ausnahmen ablegen.
