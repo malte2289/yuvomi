@@ -3262,6 +3262,11 @@
         "apiTokensMcpHint": "Deze tokens werken ook als Bearer-tokens voor het MCP-eindpunt op /mcp (bijv. in Claude Desktop, om taken, boodschappen en afspraken via AI aan te maken).",
         "sync": {
             "defaultAssigneeNone": "Geen",
+            "attendeesTitle": "Deelnemers",
+            "attendeesLabel": "Deelnemers met de toewijzing synchroniseren",
+            "attendeesHint": "Gezinsleden op de deelnemerslijst van een gesynchroniseerde afspraak worden eraan toegewezen, en een gewijzigde toewijzing gaat terug naar de agenda. Leden worden herkend aan het e-mailadres in hun contact.",
+            "attendeesHintMore": "Een afspraak met deelnemers of een organisator van buiten het huishouden wordt alleen gelezen: de deelnemerslijst verandert nooit. Ook geabonneerde agenda’s worden alleen gelezen, en Outlook doet niet mee.",
+            "attendeesSaved": "Instelling voor deelnemers opgeslagen.",
             "backfillTitle": "Toewijzingen aanvullen",
             "backfillDescription": "Een standaardtoewijzing geldt alleen voor afspraken die na het instellen zijn opgehaald. Hier kun je haar eenmalig toepassen op de afspraken die al uit alle accounts zijn opgehaald.",
             "backfillAction": "Toepassen op bestaande afspraken",

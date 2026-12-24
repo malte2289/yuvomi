@@ -811,3 +811,24 @@ test('default people: a count that arrives after the page is left, or behind ano
     await sheet.until('it closes', () => !document.querySelector('dialog[open]'));
   }
 });
+
+// ---------------------------------------------------------------------- attendees
+
+test('attendees: the switch shows what is stored and saves at once; a member has none', async () => {
+  const BOX = '#sync-attendees';
+  await openSync();
+  await sheet.until('the switch is ready', (sel) => document.querySelector(sel)?.disabled === false, BOX);
+  assert.deepEqual(await checked(BOX), [false], 'off by default');
+  sheet.answer('PUT /preferences', { data: { ...PREFERENCES, calendar_sync_attendees: true } });
+  await sheet.click(BOX);
+  await savedToast('settings.sync.attendeesSaved');
+  assert.deepEqual(sheet.takeWrites().map(({ method, path, body }) => [method, path, body]), [['PUT', '/preferences', { calendar_sync_attendees: true }]]);
+  sheet.answer('PUT /preferences', refusal(undefined, 500), 500);
+  await sheet.click(BOX);
+  await failedToast();
+  assert.deepEqual(await checked(BOX), [true], 'what was not saved goes back');
+  sheet.takeWrites();
+
+  await openSync({ member: true });
+  assert.equal(await sheet.see(BOX), null);
+});

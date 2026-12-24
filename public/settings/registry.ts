@@ -622,6 +622,7 @@ export const SETTINGS_SECTIONS = freezeEntries<SettingsSection>([
     options: [
       { key: 'settings.caldavTitle', terms: ['CalDAV', 'Nextcloud'] },
       { key: 'settings.moreProviders', terms: ['Google', 'Apple', 'iCloud', 'Outlook'] },
+      'settings.sync.attendeesTitle',
       'settings.sync.backfillTitle',
     ],
     adminOnly: true,

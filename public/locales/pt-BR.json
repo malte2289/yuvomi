@@ -3261,6 +3261,11 @@
         "apiTokensMcpHint": "Estes tokens também funcionam como tokens Bearer para o endpoint MCP em /mcp (por ex. no Claude Desktop, para criar tarefas, itens de compras e eventos através de IA).",
         "sync": {
             "defaultAssigneeNone": "Nenhum",
+            "attendeesTitle": "Participantes",
+            "attendeesLabel": "Sincronizar os participantes com a atribuição",
+            "attendeesHint": "Os membros da casa na lista de participantes de um compromisso sincronizado são atribuídos a ele, e uma atribuição alterada volta para o calendário. Os membros são reconhecidos pelo endereço de e-mail do contato deles.",
+            "attendeesHintMore": "Um compromisso com participantes ou um organizador de fora da casa é apenas lido: a lista de participantes dele nunca é alterada. Calendários assinados também são apenas lidos, e o Outlook não está incluído.",
+            "attendeesSaved": "Configuração dos participantes salva.",
             "backfillTitle": "Completar atribuições",
             "backfillDescription": "A atribuição padrão só vale para eventos importados depois de configurada. Aqui você pode aplicá-la uma vez aos eventos já importados de todas as contas.",
             "backfillAction": "Aplicar aos eventos existentes",

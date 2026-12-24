@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Attendees of a synced appointment and its assignment can follow each other.** Off until an
+  admin turns it on under Settings → Modules → Calendar sync, "Attendees". Household members on the
+  attendee list of a Google, CalDAV or iCloud appointment are then assigned to it, and assigning or
+  unassigning somebody in Yuvomi changes the list in the calendar; subscribed calendars are read
+  only. Members are recognized by the email address in their contact. Anybody else on the list is
+  left alone: their address is not stored, and an appointment with such attendees or an outside
+  organizer keeps its list as it is. Only changes go out, so default assignees do not become
+  attendees of appointments that came from the calendar. In the API it is `calendar_sync_attendees`.
 - **An imported birthday now follows the date on its contact** (#2124). Change the date in
   Contacts, or let CardDAV write one, and the birthday, its calendar entry and its reminder move
   with it. It stops once you change the date in Birthdays; changes never flow back to the contact.

@@ -56,7 +56,7 @@ function createClient() {
 // --------------------------------------------------------
 
 /** @param {Connection} conn */
-function cfgGet(conn, key) {
+export function cfgGet(conn, key) {
   const row = conn.prepare('SELECT value FROM sync_config WHERE key = ?').get(key);
   return row ? row.value : null;
 }

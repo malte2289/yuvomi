@@ -171,6 +171,11 @@ Betreiber daraus resultieren.
   | Outlook.com / Microsoft 365 | USA (Microsoft Corp.) | **kein CalDAV** — eigener Kanal, siehe Abschnitt 2.16 |
   | Mailbox-Provider Drittland (sonstige) | Einzelfall | individuelle TIA |
 - **AVV:** ja, bei kommerziellen Anbietern.
+- **Teilnehmer (ab Werk aus):** Schaltet eine Administratorin unter Einstellungen
+  → Kalender-Synchronisation den Abgleich der Teilnehmer ein, gehen die
+  E-Mail-Adressen der zugewiesenen Haushaltsmitglieder an den Kalenderanbieter
+  (CalDAV und iCloud zusätzlich der Anzeigename). Adressen von Personen
+  außerhalb des Haushalts speichert Yuvomi dabei nicht.
 - **Google-Kalender-Sync läuft nicht über CalDAV:** Yuvomi synchronisiert Google
   über die **Google-Calendar-REST-API** mit eigenem OAuth-Flow
   (`server/services/google-calendar.js`, Endpunkt `www.googleapis.com`).

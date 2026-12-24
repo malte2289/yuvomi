@@ -1129,6 +1129,16 @@ incremental runs. That run also merges appointments that earlier versions had st
 occurrences back into their series; an occurrence you had assigned to someone or given its own
 colour is kept as a separate entry instead.
 
+**Attendees.** Off by default; an admin turns it on for Google, CalDAV and iCloud together under
+Settings → Modules → Calendar sync, "Attendees". Household members on the attendee list of an event
+are then assigned to it in Yuvomi, and assigning or unassigning somebody in Yuvomi adds them to or
+takes them off the list. A member is recognized by the email address in their contact, so a member
+without one takes no part. Yuvomi asks the calendar to send no invitations or updates for these
+changes; whether a CalDAV server follows that is up to the server. An event with an attendee or an
+organizer from outside the household keeps its list as it is, whatever changes here, and those addresses
+are not stored. Outlook and the one-time ICS import are not included. After it is switched on, the
+next Google run reads every enabled calendar in full once.
+
 Reminders are not part of the sync. Yuvomi does not import the notifications set on an event in
 Google and sends none of its own, so editing an event in Yuvomi leaves its notifications in Google
 as they were. Reminders in Yuvomi are set in Yuvomi for each person and delivered by Yuvomi itself.
@@ -1177,7 +1187,8 @@ One-way push **Yuvomi → Outlook.com** for personal Microsoft accounts (outlook
 CalDAV and iCloud sync both ways: events created, edited, deleted, or moved to another calendar in
 Yuvomi are applied on the server as well, and changes made there flow back. An outbound change is
 attempted right when you save and retried by the next sync run if the server cannot be reached.
-Editing preserves everything the server holds that Yuvomi does not — attendees, alarms, categories
+Editing preserves everything the server holds that Yuvomi does not — attendees (unless you turn on
+[attendee sync](#google-calendar-sync-optional), which changes household members only), alarms, categories
 and exceptions of a recurring series stay untouched. Alarms are not imported, though, and Yuvomi
 writes none of its own: an event it creates on the server carries no alarm, and reminders set in
 Yuvomi are delivered by Yuvomi only. Events that were already synced before the

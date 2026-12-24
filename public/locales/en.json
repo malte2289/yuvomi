@@ -3299,6 +3299,11 @@
         "apiTokensMcpHint": "These tokens also work as Bearer tokens for the MCP endpoint at /mcp (e.g. in Claude Desktop, to create tasks, shopping items and events via AI).",
         "sync": {
             "defaultAssigneeNone": "None",
+            "attendeesTitle": "Attendees",
+            "attendeesLabel": "Sync attendees with the assignment",
+            "attendeesHint": "Household members on the attendee list of a synced appointment are assigned to it, and a changed assignment goes back to the calendar. Members are recognized by the email address in their contact.",
+            "attendeesHintMore": "An appointment with attendees or an organizer from outside the household is only read: its attendee list is never changed. Subscribed calendars are also only read, and Outlook is not included.",
+            "attendeesSaved": "Attendee setting saved.",
             "backfillTitle": "Fill in assignments",
             "backfillDescription": "A default assignee only applies to appointments imported after it was set. Here you can apply it once to the appointments already imported from all accounts.",
             "backfillAction": "Apply to existing appointments",

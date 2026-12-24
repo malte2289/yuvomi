@@ -11,6 +11,7 @@
 
 import { rruleLine } from '../services/recurrence.js';
 import { vtimezoneFor } from './vtimezone.js';
+import { attendeeAddressOfLine, attendeeLine, readCalendarUsers } from './ics-attendees.js';
 
 // Properties, die Yuvomi verwaltet und daher ersetzen darf - je Komponente.
 //
@@ -110,23 +111,13 @@ function buildLines(name, value) {
 }
 
 /**
- * Ersetzt die verwalteten Properties einer Komponente in einem iCalendar-Objekt.
- *
- * Angefasst wird ausschließlich die Komponente mit der passenden UID **ohne**
- * RECURRENCE-ID, also der Serien-Master bzw. der Einzeleintrag. Ausnahme-Vorkommen
- * derselben UID (RECURRENCE-ID-Overrides) liegen in derselben Datei und bleiben
- * unberührt - sie tragen eigene Werte, die kein Master-Update überschreiben darf.
- *
- * @param {string} icsText    Originales Kalenderobjekt vom Server
- * @param {string} uid        UID der zu ändernden Komponente
- * @param {object} fields     Property-Name → Wert; { value, params } für DTSTART/DTEND/DUE,
- *                            sonst String. null entfernt die Property.
- * @param {string} component  'VEVENT' | 'VTODO'
- * @param {Set}    managed    Properties, die ersetzt werden dürfen
- * @returns {string|null}     Neues Objekt, oder null wenn keine passende Komponente existiert.
+ * Der Master-Block einer Komponente: die mit der passenden UID ohne RECURRENCE-ID.
+ * @param {string[]} lines
+ * @param {string} uid
+ * @param {string} component
+ * @returns {{ start: number, end: number }|null} Zeilen von BEGIN und END
  */
-function patchICSComponent(icsText, uid, fields, component, managed) {
-  const lines = unfoldICS(icsText).split('\n');
+function findMasterBlock(lines, uid, component) {
   const begin = `BEGIN:${component}`;
   const end   = `END:${component}`;
 
@@ -144,7 +135,7 @@ function patchICSComponent(icsText, uid, fields, component, managed) {
     }
   });
 
-  const target = blocks.find((block) => {
+  return blocks.find((block) => {
     let uidMatch = false;
     let isOverride = false;
     for (let i = block.start + 1; i < block.end; i++) {
@@ -153,7 +144,28 @@ function patchICSComponent(icsText, uid, fields, component, managed) {
       if (name === 'RECURRENCE-ID') isOverride = true;
     }
     return uidMatch && !isOverride;
-  });
+  }) ?? null;
+}
+
+/**
+ * Ersetzt die verwalteten Properties einer Komponente in einem iCalendar-Objekt.
+ *
+ * Angefasst wird ausschließlich die Komponente mit der passenden UID **ohne**
+ * RECURRENCE-ID, also der Serien-Master bzw. der Einzeleintrag. Ausnahme-Vorkommen
+ * derselben UID (RECURRENCE-ID-Overrides) liegen in derselben Datei und bleiben
+ * unberührt - sie tragen eigene Werte, die kein Master-Update überschreiben darf.
+ *
+ * @param {string} icsText    Originales Kalenderobjekt vom Server
+ * @param {string} uid        UID der zu ändernden Komponente
+ * @param {object} fields     Property-Name → Wert; { value, params } für DTSTART/DTEND/DUE,
+ *                            sonst String. null entfernt die Property.
+ * @param {string} component  'VEVENT' | 'VTODO'
+ * @param {Set}    managed    Properties, die ersetzt werden dürfen
+ * @returns {string|null}     Neues Objekt, oder null wenn keine passende Komponente existiert.
+ */
+function patchICSComponent(icsText, uid, fields, component, managed) {
+  const lines = unfoldICS(icsText).split('\n');
+  const target = findMasterBlock(lines, uid, component);
   if (!target) return null;
 
   const replacements = new Map();
@@ -381,3 +393,50 @@ export function countVEvents(icsText) {
   const matches = unfoldICS(icsText).match(/^BEGIN:VEVENT\s*$/gim);
   return matches ? matches.length : 0;
 }
+
+/**
+ * Wer am Master-VEVENT steht, oder null ohne passende Komponente.
+ * @param {string} icsText
+ * @param {string} uid
+ */
+export function readICSAttendees(icsText, uid) {
+  const lines = unfoldICS(icsText).split('\n');
+  const target = findMasterBlock(lines, uid, 'VEVENT');
+  return target ? readCalendarUsers(lines.slice(target.start + 1, target.end)) : null;
+}
+
+/**
+ * Nimmt einzelne ATTENDEE-Zeilen aus dem Master-VEVENT und setzt neue dazu. Jede
+ * andere Zeile bleibt, auch jeder andere Teilnehmer mit all seinen Parametern -
+ * deshalb nicht ueber MANAGED_VEVENT, das eine Property als Ganzes ersetzt.
+ *
+ * @param {string} icsText
+ * @param {string} uid
+ * @param {{ add?: { address: string, name?: string|null }[], removes?: (address: string) => boolean }} change
+ */
+export function patchICSAttendees(icsText, uid, { add = [], removes = () => false }) {
+  const lines = unfoldICS(icsText).split('\n');
+  const target = findMasterBlock(lines, uid, 'VEVENT');
+  if (!target) return icsText;
+  /** @type {string[]} */
+  const out = [];
+  // Vor der ersten Subkomponente enden die Properties des Termins; die ATTENDEE-
+  // Zeilen dahinter gehoeren einem Alarm.
+  let own = false;
+  lines.forEach((/** @type {string} */ line, /** @type {number} */ i) => {
+    if (own && (i === target.end || /^BEGIN:/i.test(line.trim()))) {
+      out.push(...add.map(attendeeLine));
+      own = false;
+    }
+    const address = own ? attendeeAddressOfLine(line) : null;
+    if (!address || !removes(address)) out.push(line);
+    if (i === target.start) own = true;
+  });
+  return out.map(foldICSLine).join('\r\n');
+}
+
+/**
+ * Die ATTENDEE-Zeilen fuer einen neu angelegten Termin, gefaltet.
+ * @param {{ address: string, name?: string|null }[]} [people]
+ */
+export const attendeeLines = (people = []) => people.map((person) => foldICSLine(attendeeLine(person)));

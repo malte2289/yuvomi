@@ -3262,6 +3262,11 @@
         "apiTokensMcpHint": "Dessa token fungerar även som Bearer-token för MCP-slutpunkten på /mcp (t.ex. i Claude Desktop, för att skapa uppgifter, inköpsartiklar och händelser med AI).",
         "sync": {
             "defaultAssigneeNone": "Ingen",
+            "attendeesTitle": "Deltagare",
+            "attendeesLabel": "Synka deltagare med tilldelningen",
+            "attendeesHint": "Hushållsmedlemmar på deltagarlistan för en synkad bokning tilldelas den, och en ändrad tilldelning går tillbaka till kalendern. Medlemmar känns igen på e-postadressen i sin kontakt.",
+            "attendeesHintMore": "En bokning med deltagare eller en arrangör utanför hushållet läses bara: dess deltagarlista ändras aldrig. Även kalendrar du prenumererar på läses bara, och Outlook ingår inte.",
+            "attendeesSaved": "Inställningen för deltagare har sparats.",
             "backfillTitle": "Fyll i tilldelningar",
             "backfillDescription": "En standardtilldelning gäller bara möten som hämtats efter att den ställts in. Här kan du tillämpa den en gång på möten som redan hämtats från alla konton.",
             "backfillAction": "Tillämpa på befintliga möten",
