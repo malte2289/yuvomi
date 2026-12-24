@@ -45,8 +45,8 @@ export function noteAttendeeChanges(conn, eventId, before) {
   const changes = [
     ...after.filter((id) => !before.includes(id)).map((id) => ({ id, wanted: 1 })),
     ...before.filter((id) => !after.includes(id)).map((id) => ({ id, wanted: 0 })),
-    // Without an address there is nobody the list could name.
-  ].filter(({ id }) => directory.member(id)?.address);
+    // Adding needs an address to write; removing matches any the list may use.
+  ].filter(({ id, wanted }) => (wanted ? directory.member(id)?.address : directory.member(id)?.keys.size));
   const note = conn.prepare(`
     INSERT INTO event_attendee_sync (event_id, user_id, wanted) VALUES (?, ?, ?)
     ON CONFLICT (event_id, user_id) DO UPDATE SET wanted = excluded.wanted
@@ -70,9 +70,11 @@ export function attendeePlan(conn, eventId) {
   if (!directory) return null;
   /** @type {AttendeePlan} */
   const plan = { rows, add: [], remove: new Set() };
+  const assigned = assignedIds(conn, eventId);
   for (const row of rows) {
     const member = directory.member(row.user_id);
-    if (!member) continue;
+    // The assignment can have moved on while the setting was off.
+    if (!member || assigned.includes(Number(row.user_id)) !== !!row.wanted) continue;
     if (row.wanted && member.address) plan.add.push({ address: member.address, name: member.name, keys: member.keys });
     if (!row.wanted) for (const key of [...member.keys, row.address]) if (key) plan.remove.add(key);
   }

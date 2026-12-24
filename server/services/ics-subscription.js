@@ -17,6 +17,7 @@ import { withTx } from '../db/tx.ts';
 import { assignDefaultToEvent, settlePastInheritedReminders } from './sync-assignment.js';
 import { assigneeFields, readAllDefaultAssignees, readDefaultAssignees, validateAssigneeIds, writeDefaultAssignees } from './default-assignees.js';
 import { setEventAssignments } from './event-assignments.ts';
+import { attendeeSyncEnabled } from './attendee-sync/directory.js';
 import { attendeeInbound } from './attendee-sync/inbound.js';
 import { remindAtCompareKey } from '../utils/reminder-schedule.js';
 import { parseICS, createExpansionBudget, expandRRULE, IcsLimitError, MAX_ICS_ENTRIES, normalizeRecurrenceOverrides, providerStatusOf } from './ics-parser.js';
@@ -179,7 +180,10 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
   syncingNow.add(sub.id);
   try {
     let result;
-    try { result = await fetchAndParse(sub.url, sub.etag, sub.last_modified); }
+    // With the attendee sync on, every run reads the feed: after a 304 the events
+    // imported before it was switched on would never get their people.
+    const cached = !attendeeSyncEnabled(database);
+    try { result = await fetchAndParse(sub.url, cached ? sub.etag : null, cached ? sub.last_modified : null); }
     catch (err) {
       log.warn(`Subscription ${sub.id} (${sub.name}): fetch failed - ${err.message}`);
       if (rethrowFetch) throw err;

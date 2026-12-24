@@ -793,10 +793,10 @@ const ENTRIES: readonly Entry[] = [
       return null;
     },
   },
-  // Default reminders for new events (#497, per user).
   // Household members on the attendee list of a synced event and its assignment
   // follow each other (services/attendee-sync/). Off until an admin turns it on.
   householdFlag('calendar_sync_attendees', 'admin', 'calendar_sync_attendees must be a boolean', (v) => v === '1'),
+  // Default reminders for new events (#497, per user).
   {
     field: 'calendar_default_reminders',
     storage: ['calendar_default_reminders' + USER],

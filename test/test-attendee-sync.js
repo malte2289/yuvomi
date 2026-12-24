@@ -265,6 +265,33 @@ describe('attendees: CalDAV, from the server', () => {
 describe('attendees: CalDAV, to the server', () => {
   beforeEach(reset);
 
+  it('a change that was taken back while the setting was off is not sent', async () => {
+    connectDav();
+    const dav = davServer();
+    dav.put(ics());
+    await dav.run();
+    const { id } = eventBy(UID);
+    await edit(id, { assigned_to: [ANNA] });
+    enable(false);
+    await edit(id, { assigned_to: [] });
+    enable();
+    await dav.run();
+    assert.deepEqual(dav.data().filter((line) => line.startsWith('ATTENDEE')), []);
+    assert.deepEqual(assigned(id), []);
+  });
+
+  it('unassigning removes a member known by a second address only', async () => {
+    const contact = db.prepare('SELECT id FROM contacts WHERE family_user_id = ?').get(CHRIS).id;
+    db.prepare("INSERT INTO contact_emails (contact_id, label, value) VALUES (?, 'work', 'chris@work.example')").run(contact);
+    connectDav();
+    const dav = davServer();
+    dav.put(ics({ lines: [at('chris@work.example')] }));
+    await dav.run();
+    await edit(eventBy(UID).id, { assigned_to: [] });
+    await dav.run();
+    assert.deepEqual(dav.data().filter((line) => line.startsWith('ATTENDEE')), []);
+  });
+
   /** @param {string[]} lines @param {number[]} [defaults] */
   async function imported(lines, defaults) {
     connectDav(defaults);
@@ -595,6 +622,29 @@ describe('attendees: iCloud and feeds', () => {
       body = feed([at('anna@home.example')]);
       await feedSync(sub);
       assert.deepEqual(people(UID), [BEN]);
+    } finally {
+      host.close();
+    }
+  });
+  it('a feed that answers 304 still gets its people once the sync is on', async () => {
+    enable(false);
+    process.env.ICS_SUBSCRIPTION_ALLOW_PRIVATE_NETWORK = '1';
+    const day = shiftDateKey(todayKey(db), 30).replace(/-/g, '');
+    const body = ics({ lines: [at('anna@home.example')] }).replaceAll('20350401', day);
+    const host = http.createServer((req, res) => {
+      if (req.headers['if-none-match'] === '"v1"') { res.writeHead(304); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': 'text/calendar', ETag: '"v1"' });
+      res.end(body);
+    });
+    await new Promise((resolve) => { host.listen(0, '127.0.0.1', () => resolve(undefined)); });
+    try {
+      const { port } = /** @type {any} */ (host.address());
+      const sub = Number(db.prepare("INSERT INTO ics_subscriptions (name, url, color, created_by) VALUES ('Feed', ?, '#123456', ?) RETURNING id")
+        .get(`http://127.0.0.1:${port}/cal.ics`, OWNER).id);
+      await feedSync(sub);
+      enable();
+      await feedSync(sub);
+      assert.deepEqual(people(UID), [ANNA]);
     } finally {
       host.close();
     }
