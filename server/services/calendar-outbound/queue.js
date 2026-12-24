@@ -11,6 +11,7 @@
 
 import { createLogger } from '../../logger.js';
 import { isAccountWideRefusal } from '../../utils/caldav-client.js';
+import { dropAttendeePlan, noteAttendeeChanges, settleAttendeePlan } from '../attendee-sync/outbound.ts';
 import {
   MAX_OUTBOUND_ATTEMPTS, OUTBOUND_SOURCES, mirroredFieldsChanged, outboundFailureAction, sameCalendarUrl,
 } from './policy.js';
@@ -556,6 +557,7 @@ export function clearOutbound(conn, eventId) {
     SET outbound_dirty = 0, outbound_move_to = NULL, outbound_attempts = 0
     WHERE id = ?
   `).run(eventId);
+  dropAttendeePlan(conn, eventId);
 }
 
 /**
@@ -663,15 +665,16 @@ export function reloadEvent(conn, eventId) {
  * @param {object}      requested      die Zeile, auf deren Ziel der Umzug beruhte.
  *   Gleich `sent`, wenn Umzug und Änderung ein Aufruf sind (CalDAV); älter, wenn
  *   ein Provider erst verschiebt und danach getrennt patcht (Google).
- * @param {{ snapshot?: string|null }} [booking]  `snapshot`: der Sende-
+ * @param {{ snapshot?: string|null, sentPlan?: import('../attendee-sync/outbound.ts').AttendeePlan|null }} [booking]  `snapshot`: der Sende-
  *   Schnappschuss dieses Aufrufs (#1956, services/outbound-echo.js), im selben
  *   Schreibvorgang gebucht. Fehlt er (ein Umzug ohne gesendete Felder), bleibt
- *   die Spalte, wie sie ist.
+ *   die Spalte, wie sie ist. `sentPlan`: die mitgesendete Änderung der Teilnehmer.
  */
-export function settleOutbound(conn, sent, handledMoveTo = null, requested = sent, { snapshot } = {}) {
+export function settleOutbound(conn, sent, handledMoveTo = null, requested = sent, { snapshot, sentPlan = null } = {}) {
   const now = reloadEvent(conn, sent.id);
   if (!now) return;
-  const edited = mirroredFieldsChanged(sent, now);
+  const attendeesWait = settleAttendeePlan(conn, now.id, sentPlan);
+  const edited = mirroredFieldsChanged(sent, now) || attendeesWait;
   let nextMove = (now.outbound_move_to ?? null) !== handledMoveTo ? now.outbound_move_to : null;
   // Einen Zielwechsel während eines Umzugs hat die Route noch gegen die QUELLE
   // gerechnet: calendar_ref_id wandert erst nach dem Umzug. Ein Rückweg dorthin
@@ -814,14 +817,17 @@ export function queueEventDeletion(conn, event) {
  * (die target_*-Felder waren für gespiegelte Termine folgenlos setzbar), und das
  * darf nicht nachträglich als Umzugswunsch gelesen werden. Aus demselben Grund
  * nimmt nur eine Zielwahl im Request einen vorgemerkten Umzug zurück.
+ *
+ * `assigneesBefore`: wer vor der Bearbeitung zugewiesen war. Mit eingeschaltetem
+ * Teilnehmer-Abgleich geht der Unterschied mit hinaus (attendee-sync/outbound.ts).
  * @param {Connection} conn
  * @returns {boolean} true, wenn etwas aussteht
  */
-export function markEventOutbound(conn, before, after) {
+export function markEventOutbound(conn, before, after, { assigneesBefore = null } = {}) {
   if (!after || !OUTBOUND_SOURCES.includes(after.external_source)) return false;
   if (!after.external_calendar_id) return false;
 
-  const dirty = mirroredFieldsChanged(before, after);
+  let dirty = mirroredFieldsChanged(before, after);
 
   const targetField = targetFieldFor(after.external_source);
 
@@ -850,6 +856,8 @@ export function markEventOutbound(conn, before, after) {
     if (cancelMove) markOutbound(conn, after.id, { cancelMove });
     return false;
   }
+
+  if (assigneesBefore && noteAttendeeChanges(conn, after.id, assigneesBefore)) dirty = true;
 
   if (!dirty && !moveTo && !cancelMove) return false;
   return markOutbound(conn, after.id, { dirty, moveTo, cancelMove });

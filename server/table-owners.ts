@@ -103,6 +103,8 @@ export const TABLE_OWNERS: Readonly<Record<string, Owner>> = Object.freeze({
   display_pairing_codes: 'display',
   dms_accounts: 'documents',
   event_assignments: 'calendar',
+  event_attendee_locks: 'calendar',
+  event_attendee_sync: 'calendar',
   expense_activity: 'budget',
   expense_attachments: 'budget',
   expense_comments: 'budget',

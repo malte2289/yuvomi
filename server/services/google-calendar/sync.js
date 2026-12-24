@@ -10,15 +10,17 @@ import * as outbound from '../calendar-outbound/index.js';
 import { authoredAfterInbound } from '../outbound-dtstart.js';
 import { googleReading, isEcho } from '../outbound-echo.js';
 import {
-  assignNewOverride, calendarDefaultAssignees, reassignDefaultOnCalendarMove,
+  calendarDefaultAssignees,
 } from '../sync-assignment.js';
+import { attendeeSyncEnabled, googleAttendeeList, isGuestCopy } from '../attendee-sync/directory.ts';
+import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from '../attendee-sync/inbound.ts';
 import { recordSyncOutcome, withSyncOutcome } from '../sync-outcome.js';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import { shiftDateKey } from '../../utils/timezone.js';
 import { followInboundStartChange } from '../calendar-occurrence-overrides.js';
 import { recurrenceRuleOf, exdatesOf, originalStartDate, inboundFields } from './fields.js';
 import {
-  GOOGLE_COLOR, cfgSet, isReadonly, GoogleReauthRequiredError, needsReauth,
+  GOOGLE_COLOR, cfgGet, cfgSet, isReadonly, GoogleReauthRequiredError, needsReauth,
   GoogleConnectionReplacedError, bindToConnection, logSuperseded, withReauthGuard, passOnRefusal,
   ensureAccessToken, loadCalendarMeta, enabledCalendarIds, selectionWatch, recordSyncToken, getSyncToken,
   recordFailedEvents, unseenFailedEvents, countFailedEvents, MAX_EVENT_ATTEMPTS,
@@ -68,6 +70,22 @@ export async function sync({ createCalendar = authorizedCalendar } = {}) {
   });
 }
 
+/**
+ * Mit einem syncToken nennt Google nur, was sich seitdem geändert hat. Wird der
+ * Teilnehmer-Abgleich eingeschaltet, liest der nächste Lauf deshalb jeden Kalender
+ * einmal ganz, damit auch die schon übernommenen Termine ihre Personen bekommen.
+ * @param {Connection} conn
+ * @param {string[]} calendarIds
+ */
+function rereadForAttendees(conn, calendarIds) {
+  const wanted = attendeeSyncEnabled(conn) ? '1' : '0';
+  if ((cfgGet(conn, 'google_attendees_read') ?? '0') === wanted) return;
+  withTx(conn, () => {
+    if (wanted === '1') for (const id of calendarIds) recordSyncToken(conn, id, null);
+    cfgSet(conn, 'google_attendees_read', wanted);
+  });
+}
+
 /** @param {Connection} conn */
 async function runSync(conn, createCalendar) {
   const { calendar, assertCurrent } = bindToConnection(conn, createCalendar());
@@ -77,6 +95,7 @@ async function runSync(conn, createCalendar) {
   const eventColorMap = await fetchEventColorMap(calendar);
 
   const calendarIds = enabledCalendarIds(conn);
+  rereadForAttendees(conn, calendarIds);
   // Kalender-Metadaten (Rolle, Zeitzone, Name, Farbe), memoisiert über alle Phasen.
   const metaCache = new Map();
 
@@ -335,6 +354,9 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
   let createdBy = ownerId.get() ?? null;
   if (createdBy === null) log.warn('No user in database - new events are not imported.');
 
+  let attendeeReader = attendeeInbound(conn);
+  const externalIdOf = conn.prepare('SELECT external_id FROM external_calendars WHERE id = ?');
+
   const insertOrUpdate = (item) => withTx(conn, () => {
     // Löschung aus diesem Kalender - eine Zeile, die inzwischen zu einem anderen
     // Kalender gehört, ist davon nicht gemeint.
@@ -394,6 +416,15 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
     // selben Lauf davor; kommt er nicht durch, gewinnt die lokale Änderung bis
     // sie durchgeht - sonst verschwände sie beim Nutzer ohne jede Spur.
     if (existing?.outbound_dirty) return;
+
+    // Haushaltsmitglieder unter den Teilnehmern; null, solange der Abgleich aus ist.
+    const list = attendeeReader ? googleAttendeeList(item) : null;
+    const reading = list ? attendeeReader?.read(list) ?? null : null;
+    // Wer als Teilnehmer eingetragen ist, hat bei Google eine Kopie unter derselben ID
+    // im eigenen Kalender. Ist auch der verbunden, bleibt der Termin beim Organisator:
+    // eine Änderung an der Kopie erreichte das Original nicht.
+    if (attendeeReader && existing && existing.calendar_ref_id !== calRefId
+      && isGuestCopy(item, externalIdOf.get(existing.calendar_ref_id)?.external_id)) return;
 
     if (existing) {
       // color nur überschreiben, solange der Nutzer nicht lokal umgefärbt hat
@@ -457,7 +488,7 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
       followInboundStartChange(conn, existing.id, existing.start_datetime, startDt);
       // Von einem Kalender in einen anderen verschoben (#1270): die unangetastete
       // Standard-Zuweisung zieht mit um.
-      reassignDefaultOnCalendarMove(conn, existing.id, {
+      assignReadEventWithAttendees(conn, attendeeReader, reading, existing.id, {
         fromCalRefId: existing.calendar_ref_id,
         toCalRefId: calRefId,
         toDefaultUserIds: defaultAssignees,
@@ -476,7 +507,8 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
       // Ein geaendertes Einzelvorkommen erbt die Zuweisung seiner Serie (#2202),
       // sonst gilt die Standard-Person des Kalenders.
       const series = item.recurringEventId ? findLocal.get(item.recurringEventId) : null;
-      assignNewOverride(conn, Number(inserted.lastInsertRowid), series?.id ?? null, defaultAssignees);
+      const eventId = Number(inserted.lastInsertRowid);
+      assignNewEventWithAttendees(conn, attendeeReader, reading, eventId, { seriesId: series?.id ?? null, defaultUserIds: defaultAssignees });
     }
 
     // EXDATEs, die Google an der Serie selbst führt, als Ausnahmen ablegen.
@@ -505,6 +537,7 @@ function* upsertSteps(conn, items, calRefId, calColor, colorMap, { fullResync = 
       yield;
       defaultAssignees = calendarDefaultAssignees(conn, calRefId);
       createdBy = ownerId.get() ?? null;
+      attendeeReader = attendeeInbound(conn);
     }
     try {
       insertOrUpdate(item);

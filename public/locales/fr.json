@@ -3262,6 +3262,10 @@
         "apiTokensMcpHint": "Ces jetons fonctionnent aussi comme jetons Bearer pour le point de terminaison MCP sur /mcp (p. ex. dans Claude Desktop, pour créer des tâches, des articles de courses et des événements via l'IA).",
         "sync": {
             "defaultAssigneeNone": "Aucune",
+            "attendeesTitle": "Participants",
+            "attendeesLabel": "Synchroniser les participants avec l’attribution",
+            "attendeesHint": "Les membres du foyer inscrits comme participants d’un rendez-vous synchronisé lui sont attribués, et une attribution modifiée est renvoyée au calendrier. Les membres sont reconnus à l’adresse e-mail de leur contact. Un rendez-vous dont des participants ou l’organisateur ne font pas partie du foyer est seulement lu : sa liste de participants n’est jamais modifiée. Les calendriers abonnés et Outlook ne sont pas concernés.",
+            "attendeesSaved": "Réglage des participants enregistré.",
             "backfillTitle": "Compléter les attributions",
             "backfillDescription": "L’attribution par défaut ne s’applique qu’aux rendez-vous importés après sa définition. Ici, vous pouvez l’appliquer une fois aux rendez-vous déjà importés de tous les comptes.",
             "backfillAction": "Appliquer aux rendez-vous existants",

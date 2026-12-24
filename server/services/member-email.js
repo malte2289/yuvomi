@@ -44,7 +44,7 @@ import { activeAccountSql, householdMemberSql, memberOrderSql, memberPositionSql
  * ein Reset laesst sich ueber die Administration nachholen, eine verschickte
  * Mail nicht zurueckholen.
  */
-function singleAddress(value) {
+export function singleAddress(value) {
   const raw = String(value ?? '').trim();
   if (!raw) return null;
   // Trenner einer Adressliste, und Leerraum, hinter dem eine zweite anfangen

@@ -883,7 +883,7 @@ function applyEventUpdate(
   plan: ReturnType<typeof eventUpdatePlan>,
   attachment: any,
   stagedUpload: any,
-  onStored: (stored: any) => void,
+  onStored: (stored: any, storedAssignees: number[]) => void,
 ) {
   const { req, id, rights, title, description, all_day, colorVal, recurrence_rule, replacementRequested } = input;
   const { colorTouched, assignedTouched, userIds, firstUidOf, colorChangedFrom } = plan;
@@ -891,8 +891,8 @@ function applyEventUpdate(
   const fresh = evaluateEventUpdate(input, loadVisibleEvent(id, req));
   if ('refuse' in fresh) throw new RefusedAfterUploadError(fresh.refuse);
   const stored = fresh.row;
-  onStored(stored);
   const storedAssignees = storedEventAssignees(db.get(), id);
+  onStored(stored, storedAssignees);
   // Neu nur Haushaltsmitglieder (#1207), gegen den Stand, den dieses Schreiben vorfindet.
   if (assignedTouched) assertNoNewNonMembers(db.get(), userIds, storedAssignees);
   const assignees = assignedTouched ? userIds : storedAssignees;
@@ -1128,8 +1128,10 @@ function registerEventUpdateRoute(router: any) {
 
       const plan = eventUpdatePlan(req, input.colorVal);
       let rowBeforeWrite: any = null;
-      const applyUpdate = () => applyEventUpdate(input, plan, attachment, stagedUpload, (stored: any) => {
+      let assigneesBefore: number[] | null = null;
+      const applyUpdate = () => applyEventUpdate(input, plan, attachment, stagedUpload, (stored: any, storedAssignees: number[]) => {
         rowBeforeWrite = stored;
+        assigneesBefore = storedAssignees;
       });
 
       // Der einfache Weg braucht keine Kopie und laeuft im ersten Aufruf, ohne
@@ -1180,6 +1182,7 @@ function registerEventUpdateRoute(router: any) {
         db.get(),
         rowBeforeWrite ?? event,
         db.get().prepare('SELECT * FROM calendar_events WHERE id = ?').get(id),
+        { assigneesBefore },
       );
 
       const updated = loadUpdatedEvent(id);

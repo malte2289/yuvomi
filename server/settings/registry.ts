@@ -793,6 +793,9 @@ const ENTRIES: readonly Entry[] = [
       return null;
     },
   },
+  // Household members on the attendee list of a synced event and its assignment
+  // follow each other (services/attendee-sync/). Off until an admin turns it on.
+  householdFlag('calendar_sync_attendees', 'admin', 'calendar_sync_attendees must be a boolean', (v) => v === '1'),
   // Default reminders for new events (#497, per user).
   {
     field: 'calendar_default_reminders',
@@ -1254,7 +1257,7 @@ const ANSWER_ORDER = [
   'dashboard_follows_default', 'dashboard_widgets_phone', 'dashboard_follows_phone_default',
   'disabled_modules', 'hidden_modules', 'module_order', 'module_colors', 'mobile_nav_order',
   'housekeeping_payment_tasks', 'budget_mode', 'calendar_default_duration',
-  'calendar_default_reminders', 'calendar_default_assign_me', 'calendar_default_target',
+  'calendar_default_reminders', 'calendar_default_assign_me', 'calendar_default_target', 'calendar_sync_attendees',
   'health_cycle_enabled', 'health_cycle_enabled_user', 'health_cycle_effective',
   'health_prevention_notify_caregivers', 'rewards_require_approval', 'tasks_subtasks_expanded',
   'tasks_show_creator', 'tasks_default_points', 'countdown_grace_days', 'tasks_late_decay_enabled',

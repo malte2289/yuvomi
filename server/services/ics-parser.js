@@ -8,6 +8,7 @@
 import {
   nextOccurrence, matchesRRuleByday, rruleLine, parseRRule, untilInstantMs,
 } from './recurrence.js';
+import { readCalendarUsers } from '../utils/ics-attendees.ts';
 import { resolveIcalColor } from '../utils/ical-color.js';
 import { hasExplicitZone, isReadableStamp, localToUTC, localToUTCOccurrence, utcToWall } from '../utils/timezone.js';
 import { instantKey, rawOccurrenceKey } from './imported-occurrence-key.js';
@@ -364,7 +365,7 @@ function parseICS(ics, { onSkip, allowMissingUid = false, maxEntries = Infinity 
     // braucht den Unterschied - eine vorhandene Zeile heisst, der Server
     // spricht ueber DIESEN Termin.
     const hasColor = get('COLOR') !== null;
-    events.push({ uid, summary, description, location, dtstart, dtend, rrule, allDay, color, hasColor, exdates, exdateRaws, recurrenceId, recurrenceIdRaw, tzid, categories, status, hasRDate });
+    events.push({ uid, summary, description, location, dtstart, dtend, rrule, allDay, color, hasColor, exdates, exdateRaws, recurrenceId, recurrenceIdRaw, tzid, categories, status, hasRDate, ...readCalendarUsers(block.split(/\r?\n/)) });
   }
   return events;
 }

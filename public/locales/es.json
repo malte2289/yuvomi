@@ -3262,6 +3262,10 @@
         "apiTokensMcpHint": "Estos tokens también funcionan como tokens Bearer para el endpoint MCP en /mcp (p. ej. en Claude Desktop, para crear tareas, artículos de la compra y eventos mediante IA).",
         "sync": {
             "defaultAssigneeNone": "Ninguno",
+            "attendeesTitle": "Asistentes",
+            "attendeesLabel": "Sincronizar los asistentes con la asignación",
+            "attendeesHint": "Los miembros del hogar que figuran como asistentes de una cita sincronizada quedan asignados a ella, y una asignación modificada vuelve al calendario. Se reconoce a los miembros por la dirección de correo de su contacto. Una cita con asistentes o un organizador ajenos al hogar solo se lee: su lista de asistentes nunca se modifica. Los calendarios suscritos y Outlook no están incluidos.",
+            "attendeesSaved": "Ajuste de asistentes guardado.",
             "backfillTitle": "Completar asignaciones",
             "backfillDescription": "La asignación predeterminada solo se aplica a las citas importadas después de configurarla. Aquí puedes aplicarla una vez a las citas ya importadas de todas las cuentas.",
             "backfillAction": "Aplicar a las citas existentes",

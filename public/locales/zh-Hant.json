@@ -3262,6 +3262,10 @@
         "apiTokensMcpHint": "這些令牌也可用作 /mcp 上 MCP 端點的 Bearer 令牌（例如在 Claude Desktop 中，透過 AI 建立任務、購物項和日程）。",
         "sync": {
             "defaultAssigneeNone": "無",
+            "attendeesTitle": "參與者",
+            "attendeesLabel": "將參與者與分配同步",
+            "attendeesHint": "已同步活動的參與者名單中的家庭成員會被分配到該活動，變更後的分配也會寫回日曆。成員透過其聯絡人中的電子郵件地址識別。如果活動有家庭以外的參與者或主辦人，則只會讀取，絕不變更其參與者名單。訂閱的日曆和 Outlook 不包括在內。",
+            "attendeesSaved": "參與者設定已儲存。",
             "backfillTitle": "補充分配",
             "backfillDescription": "預設分配只適用於設定之後匯入的日程。你可以在這裡將其一次性套用到所有帳戶中已匯入的日程。",
             "backfillAction": "應用到現有日程",

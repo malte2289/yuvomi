@@ -8,7 +8,7 @@ import { createLogger } from '../../logger.js';
 import { upsertExternalCalendar } from '../external-calendars.js';
 import { forgetLegacyColorSnapshot, legacyColorCutoff } from '../legacy-color-snapshot.js';
 import {
-  assignNewOverride, calendarDefaultAssignees, reassignDefaultOnCalendarMove,
+  calendarDefaultAssignees,
 } from '../sync-assignment.js';
 import { pruneDeletedEvents } from '../calendar-prune.js';
 import { assertUploadNotesReadable } from '../caldav-upload-attempts.js';
@@ -16,6 +16,8 @@ import * as outbound from '../calendar-outbound/index.js';
 import {
   processPendingDeletions, processPendingUpdates, flushAccount, ObjectIndex,
 } from '../caldav-outbound.js';
+import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from '../attendee-sync/inbound.ts';
+import { davAccountAddresses } from '../attendee-sync/directory.ts';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import {
   createCalDAVClient, supportsComponent, withAccountOrigin,
@@ -151,6 +153,7 @@ async function runSync(conn, { createClient } = {}) {
  * @property {number} changedCount
  * @property {Set<string>} accountUids
  * @property {ObjectIndex} objectIndex
+ * @property {ReturnType<typeof attendeeInbound>} attendeeReader  null, solange der Abgleich aus ist
  * @property {ReturnType<typeof outbound.pendingDeletionGuard>} awaitsDeletion
  */
 
@@ -452,6 +455,7 @@ async function syncAccount(account, makeClient, inbound) {
     // UID → das Kalenderobjekt, in dem sie steht (#593). Ausgehende Löschungen
     // brauchen dessen URL, Änderungen zusätzlich seinen Originalinhalt.
     objectIndex: new ObjectIndex(),
+    attendeeReader: attendeeInbound(conn, davAccountAddresses(conn, 'caldav', account.id)),
     awaitsDeletion: readDeletionGuard(),
   };
   let processedObjects = 0; // Zähler für den Event-Loop-Yield (#519)
@@ -787,6 +791,8 @@ function applyInboundEvent(inbound, acc, cal, obj, ev) {
       return;
     }
 
+    // Haushaltsmitglieder unter den Teilnehmern; null, solange der Abgleich aus ist.
+    const reading = acc.attendeeReader?.read(ev) ?? null;
     let eventId;
     // Ob dieser Termin den lokalen Stand wirklich verändert hat. Nur
     // das zählt als Änderung, nicht das bloße Wiedersehen.
@@ -839,11 +845,11 @@ function applyInboundEvent(inbound, acc, cal, obj, ev) {
       if (updProviderStatus.run(providerStatus, existing.id, providerStatus).changes > 0) changed = true;
       // Von einem Kalender in einen anderen verschoben (#1270): die
       // unangetastete Standard-Zuweisung zieht mit um.
-      reassignDefaultOnCalendarMove(conn, eventId, {
+      if (assignReadEventWithAttendees(conn, acc.attendeeReader, reading, eventId, {
         fromCalRefId: existing.calendar_ref_id,
         toCalRefId: calRefId,
         toDefaultUserIds: cal.calDefaultAssignees,
-      });
+      })) changed = true;
     } else {
       // Insert
       const inserted = insEvent.run(
@@ -856,7 +862,7 @@ function applyInboundEvent(inbound, acc, cal, obj, ev) {
       // Standard-Zuweisung dieses Kalenders (#459) auf den neuen
       // Termin; eine Ausnahme einer Serie erbt deren Zuweisung (#2202).
       const seriesId = ev.seriesUid ? selSeriesRow.get(ev.seriesUid, account.id)?.id ?? null : null;
-      assignNewOverride(conn, eventId, seriesId, cal.calDefaultAssignees);
+      assignNewEventWithAttendees(conn, acc.attendeeReader, reading, eventId, { seriesId, defaultUserIds: cal.calDefaultAssignees });
     }
 
     // EXDATE + ersetzte Override-Termine als Instanz-Ausnahmen ablegen,

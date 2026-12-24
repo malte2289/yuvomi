@@ -3262,6 +3262,10 @@
         "apiTokensMcpHint": "Questi token funzionano anche come token Bearer per l'endpoint MCP su /mcp (ad es. in Claude Desktop, per creare attività, articoli della spesa ed eventi tramite IA).",
         "sync": {
             "defaultAssigneeNone": "Nessuno",
+            "attendeesTitle": "Partecipanti",
+            "attendeesLabel": "Sincronizza i partecipanti con l’assegnazione",
+            "attendeesHint": "I membri della famiglia nell’elenco dei partecipanti di un appuntamento sincronizzato gli vengono assegnati, e un’assegnazione modificata torna nel calendario. I membri sono riconosciuti dall’indirizzo e-mail nel loro contatto. Un appuntamento con partecipanti o un organizzatore esterni alla famiglia viene solo letto: il suo elenco dei partecipanti non cambia mai. I calendari in abbonamento e Outlook non sono inclusi.",
+            "attendeesSaved": "Impostazione dei partecipanti salvata.",
             "backfillTitle": "Completa le assegnazioni",
             "backfillDescription": "L’assegnazione predefinita vale solo per gli appuntamenti importati dopo averla impostata. Qui puoi applicarla una volta agli appuntamenti già importati da tutti gli account.",
             "backfillAction": "Applica agli appuntamenti esistenti",

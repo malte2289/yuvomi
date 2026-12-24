@@ -46,6 +46,7 @@
       "calendar_default_reminders": [],
       "calendar_default_assign_me": false,
       "calendar_default_target": "",
+      "calendar_sync_attendees": false,
       "health_cycle_enabled": true,
       "health_cycle_enabled_user": true,
       "health_cycle_effective": true,
@@ -138,6 +139,7 @@
       "calendar_default_reminders": [],
       "calendar_default_assign_me": false,
       "calendar_default_target": "",
+      "calendar_sync_attendees": false,
       "health_cycle_enabled": true,
       "health_cycle_enabled_user": true,
       "health_cycle_effective": true,
@@ -335,6 +337,7 @@
       ],
       "calendar_default_assign_me": true,
       "calendar_default_target": "google:primary",
+      "calendar_sync_attendees": true,
       "health_cycle_enabled": false,
       "health_cycle_enabled_user": true,
       "health_cycle_effective": false,
@@ -496,6 +499,7 @@
       ],
       "calendar_default_assign_me": true,
       "calendar_default_target": "google:primary",
+      "calendar_sync_attendees": true,
       "health_cycle_enabled": false,
       "health_cycle_enabled_user": false,
       "health_cycle_effective": false,
@@ -662,6 +666,7 @@
       ],
       "calendar_default_assign_me": false,
       "calendar_default_target": "",
+      "calendar_sync_attendees": false,
       "health_cycle_enabled": true,
       "health_cycle_enabled_user": true,
       "health_cycle_effective": true,
@@ -754,6 +759,7 @@
       ],
       "calendar_default_assign_me": false,
       "calendar_default_target": "",
+      "calendar_sync_attendees": false,
       "health_cycle_enabled": true,
       "health_cycle_enabled_user": true,
       "health_cycle_effective": true,
@@ -898,6 +904,7 @@
       "calendar_default_reminders": [],
       "calendar_default_assign_me": false,
       "calendar_default_target": "",
+      "calendar_sync_attendees": false,
       "health_cycle_enabled": true,
       "health_cycle_enabled_user": true,
       "health_cycle_effective": true,
@@ -1006,6 +1013,7 @@
       "calendar_default_reminders": [],
       "calendar_default_assign_me": false,
       "calendar_default_target": "",
+      "calendar_sync_attendees": false,
       "health_cycle_enabled": true,
       "health_cycle_enabled_user": false,
       "health_cycle_effective": false,
@@ -1150,6 +1158,7 @@
    "calendar_default_reminders": [],
    "calendar_default_assign_me": false,
    "calendar_default_target": "",
+   "calendar_sync_attendees": false,
    "health_cycle_enabled": true,
    "health_cycle_enabled_user": true,
    "health_cycle_effective": true,
@@ -1228,6 +1237,7 @@
    "calendar_default_reminders": [],
    "calendar_default_assign_me": false,
    "calendar_default_target": "",
+   "calendar_sync_attendees": false,
    "health_cycle_enabled": true,
    "health_cycle_enabled_user": true,
    "health_cycle_effective": true,
@@ -2990,6 +3000,45 @@
     "rows": {},
     "body": {
      "error": "calendar_default_duration must be an integer between 5 and 1440",
+     "code": 400
+    }
+   },
+   "member": {
+    "status": 403,
+    "rows": {},
+    "body": {
+     "error": "Admin access required.",
+     "code": 403,
+     "reason": "admin_required"
+    }
+   }
+  },
+  "calendar_sync_attendees true": {
+   "admin": {
+    "status": 200,
+    "rows": {
+     "calendar_sync_attendees": "1"
+    },
+    "changed": {
+     "calendar_sync_attendees": true
+    }
+   },
+   "member": {
+    "status": 403,
+    "rows": {},
+    "body": {
+     "error": "Admin access required.",
+     "code": 403,
+     "reason": "admin_required"
+    }
+   }
+  },
+  "calendar_sync_attendees not boolean": {
+   "admin": {
+    "status": 400,
+    "rows": {},
+    "body": {
+     "error": "calendar_sync_attendees must be a boolean",
      "code": 400
     }
    },

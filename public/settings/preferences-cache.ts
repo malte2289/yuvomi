@@ -53,6 +53,7 @@ export type Preferences = {
   calendar_default_reminders?: number[];
   calendar_default_assign_me?: boolean;
   calendar_default_target?: string;
+  calendar_sync_attendees?: boolean;
   health_cycle_enabled?: boolean;
   health_cycle_enabled_user?: boolean;
   health_cycle_effective?: boolean;

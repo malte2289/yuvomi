@@ -3317,6 +3317,10 @@
         "apiTokensMcpHint": "Gumagana rin ang mga token na ito bilang Bearer token para sa MCP endpoint sa /mcp (hal. sa Claude Desktop, para gumawa ng mga gawain, item sa pamimili at kaganapan sa pamamagitan ng AI).",
         "sync": {
             "defaultAssigneeNone": "Wala",
+            "attendeesTitle": "Mga dadalo",
+            "attendeesLabel": "I-sync ang mga dadalo sa pag-aatas",
+            "attendeesHint": "Ang mga miyembro ng sambahayan na nasa listahan ng mga dadalo ng naka-sync na kaganapan ay iniaatas dito, at ang binagong pag-aatas ay bumabalik sa kalendaryo. Nakikilala ang mga miyembro sa email address sa kanilang contact. Ang kaganapang may dadalo o tagapag-ayos mula sa labas ng sambahayan ay binabasa lang: hindi kailanman binabago ang listahan nito ng mga dadalo. Hindi kasama ang mga naka-subscribe na kalendaryo at ang Outlook.",
+            "attendeesSaved": "Na-save ang setting para sa mga dadalo.",
             "backfillTitle": "Punan ang mga pag-aatas",
             "backfillDescription": "Ang default na naaatasan ay nalalapat lamang sa mga appointment na na-import matapos itong itakda. Dito ay maaari mong ilapat ito nang minsan sa mga appointment na na-import na mula sa lahat ng account.",
             "backfillAction": "Ilapat sa mga kasalukuyang appointment",

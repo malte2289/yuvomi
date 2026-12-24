@@ -3262,6 +3262,10 @@
         "apiTokensMcpHint": "Ezek a tokenek Bearer tokenként is működnek a /mcp címen elérhető MCP-végponthoz (pl. a Claude Desktopban, feladatok, bevásárlólista-tételek és események MI-vel történő létrehozásához).",
         "sync": {
             "defaultAssigneeNone": "Nincs",
+            "attendeesTitle": "Résztvevők",
+            "attendeesLabel": "Résztvevők szinkronizálása a hozzárendeléssel",
+            "attendeesHint": "A szinkronizált esemény résztvevői között szereplő háztartástagok hozzá lesznek rendelve, a módosított hozzárendelés pedig visszakerül a naptárba. A tagokat a névjegyükben szereplő e-mail-cím azonosítja. A háztartáson kívüli résztvevőkkel vagy szervezővel rendelkező eseményt csak olvassuk: a résztvevőlistája soha nem változik. Az előfizetett naptárak és az Outlook nem tartoznak ide.",
+            "attendeesSaved": "A résztvevők beállítása mentve.",
             "backfillTitle": "Hozzárendelések pótlása",
             "backfillDescription": "Az alapértelmezett hozzárendelés csak a beállítása után behozott időpontokra vonatkozik. Itt egyszer alkalmazhatja az összes fiókból már behozott időpontokra.",
             "backfillAction": "Alkalmazás a meglévő időpontokra",

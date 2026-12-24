@@ -3368,6 +3368,10 @@
         "apiTokensMcpHint": "Tyto tokeny fungují také jako Bearer tokeny pro koncový bod MCP na /mcp (např. v Claude Desktop pro vytváření úkolů, položek nákupu a událostí pomocí AI).",
         "sync": {
             "defaultAssigneeNone": "Žádné",
+            "attendeesTitle": "Účastníci",
+            "attendeesLabel": "Synchronizovat účastníky s přiřazením",
+            "attendeesHint": "Členové domácnosti na seznamu účastníků synchronizované události jsou k ní přiřazeni a změněné přiřazení se vrací do kalendáře. Členové se poznají podle e-mailové adresy ve svém kontaktu. Událost s účastníky nebo organizátorem mimo domácnost se jen čte: její seznam účastníků se nikdy nemění. Odebírané kalendáře a Outlook zahrnuty nejsou.",
+            "attendeesSaved": "Nastavení účastníků bylo uloženo.",
             "backfillTitle": "Doplnit přiřazení",
             "backfillDescription": "Výchozí přiřazení platí jen pro události přenesené po jeho nastavení. Zde ho můžete jednorázově použít na události už přenesené ze všech účtů.",
             "backfillAction": "Použít na stávající události",

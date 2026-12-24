@@ -1,7 +1,8 @@
 /**
  * Module: Settings > Kalender-Synchronisation (phase 4, R2)
  * Purpose: the sheet and its order: CalDAV accounts, the other providers behind one line, the way
- *          back from OAuth, and the default people for appointments that are already there.
+ *          back from OAuth, whether attendees are synced, and the default people for appointments that
+ *          are already there.
  *          Each part draws itself: public/settings/pages/sync-calendar/.
  * Dependencies: lit-html, /api.js, /settings/components.ts
  */
@@ -12,6 +13,7 @@ import { draw, elementsOf } from '/utils/lit-draw.ts';
 import { hintFoldMarkup } from '/utils/fold-markup.ts';
 import { createDisclosure } from '/settings/components.ts';
 import { appleProvider, APPLE_PROVIDER_ID } from './sync-calendar/apple.ts';
+import { attendeesSection, bindAttendeesSwitch } from './sync-calendar/attendees.ts';
 import { bindDefaultAssigneeBackfill } from './sync-calendar/backfill.ts';
 import { loadCalDAVAccounts, openAccountDialog } from './sync-calendar/caldav.ts';
 import { isAdmin, type User } from './sync-calendar/common.ts';
@@ -48,6 +50,7 @@ function renderPage(container: HTMLElement, user: User) {
     </section>
 
     ${admin ? html`
+      ${attendeesSection()}
       <section class="settings-section">
         <h2 class="settings-section__title">${t('settings.sync.backfillTitle')}</h2>
         <div class="settings-card">
@@ -138,6 +141,8 @@ function handleOAuthCallback(container: HTMLElement, query: string | URLSearchPa
 export async function render(container: HTMLElement, { user, query }: SettingsRenderParams = {}) {
   renderPage(container, user);
   bindDefaultAssigneeBackfill(container);
+  // On its own: what the switch waits for holds no account back.
+  void bindAttendeesSwitch(container);
 
   await loadCalDAVAccounts(container, user);
   await renderMoreProviders(container, user);

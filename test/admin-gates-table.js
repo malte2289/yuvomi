@@ -319,6 +319,7 @@ export const ROWS = [
     ['disabled_modules', 'x'],
     ['housekeeping_payment_tasks', 'x'],
     ['calendar_default_duration', 'x'],
+    ['calendar_sync_attendees', 'x'],
     ['health_cycle_enabled', 'x'],
     ['rewards_require_approval', 'x'],
     ['tasks_subtasks_expanded', 'x'],

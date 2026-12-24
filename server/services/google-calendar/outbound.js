@@ -6,6 +6,9 @@
 
 import { createLogger } from '../../logger.js';
 import * as outbound from '../calendar-outbound/index.js';
+import {
+  attendeePlan, attendeesForUpload, googleAttendeesAfter, noteAttendeeChanges,
+} from '../attendee-sync/outbound.ts';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import { outboundTimeZone, buildGoogleRequest } from './fields.js';
 import {
@@ -289,10 +292,23 @@ export async function processPendingUpdates(conn, calendar, colorMap = {}, metaC
 
     try {
       const { body: gEvent, snapshot } = buildGoogleRequest(conn, fresh, colorMap, outboundTimeZone(conn, activeMeta?.timeZone));
-      await calendar.events.patch({ calendarId, eventId, requestBody: gEvent });
+      // Die Liste geht nur mit, wenn sich an ihr etwas ändern soll und darf; ohne das
+      // Feld lässt Google sie stehen. Das ETag gilt der Liste, aus der sie entstand.
+      const plan = attendeePlan(conn, event.id);
+      const list = plan
+        ? googleAttendeesAfter(conn, event.id, plan, (await calendar.events.get({ calendarId, eventId })).data)
+        : null;
+      if (list) {
+        await calendar.events.patch(
+          { calendarId, eventId, requestBody: { ...gEvent, attendees: list.attendees }, sendUpdates: 'none' },
+          list.etag ? { headers: { 'If-Match': list.etag } } : {},
+        );
+      } else {
+        await calendar.events.patch({ calendarId, eventId, requestBody: gEvent });
+      }
       // Während des Patches Eingetroffenes bleibt vorgemerkt. Der Schnappschuss
       // (#1956) geht im selben Schreibvorgang.
-      outbound.settleOutbound(conn, fresh, movedTo, event, { snapshot });
+      outbound.settleOutbound(conn, fresh, movedTo, event, { snapshot, sentPlan: plan });
       done++;
     } catch (err) {
       passOnRefusal(err);
@@ -385,7 +401,10 @@ export async function uploadLocalEvents(conn, calendar, calendarIds, eventColorM
     }
     try {
       const { body: gEvent, snapshot } = buildGoogleRequest(conn, event, eventColorMap, outboundTimeZone(conn, meta?.timeZone));
-      const created = await calendar.events.insert({ calendarId: targetId, requestBody: gEvent });
+      const upload = attendeesForUpload(conn, event.id);
+      const created = await calendar.events.insert(upload?.people.length
+        ? { calendarId: targetId, sendUpdates: 'none', requestBody: { ...gEvent, attendees: upload.people.map(({ address }) => ({ email: address })) } }
+        : { calendarId: targetId, requestBody: gEvent });
       // refId aus den Metadaten: trägt Name und Farbe des Kalenders statt der
       // rohen ID als Notnamen.
       const calRefId = meta.refId;
@@ -420,6 +439,7 @@ export async function uploadLocalEvents(conn, calendar, calendarIds, eventColorM
             outbound_snapshot = ?
         WHERE id = ? AND external_source = 'local' AND target_google_calendar_id = ?
       `).run(created.data.id, calRefId, edited, edited, snapshot, event.id, targetId).changes > 0;
+      if (booked && upload && noteAttendeeChanges(conn, event.id, upload.ids)) outbound.markOutbound(conn, event.id, { dirty: true });
       if (!booked) {
         outbound.queueDeletion(conn, { source: 'google', calendarExternalId: targetId, eventExternalId: created.data.id });
         log.info(`Event ${event.id} stopped waiting for its upload to ${targetId} while it was in flight, queued the deletion of the created entry.`);

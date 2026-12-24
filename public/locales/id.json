@@ -3280,6 +3280,10 @@
         "apiTokensMcpHint": "Token ini juga berfungsi sebagai token Bearer untuk endpoint MCP di /mcp (mis. di Claude Desktop, untuk membuat tugas, item belanja, dan acara dengan AI).",
         "sync": {
             "defaultAssigneeNone": "Tidak ada",
+            "attendeesTitle": "Peserta",
+            "attendeesLabel": "Sinkronkan peserta dengan penugasan",
+            "attendeesHint": "Anggota rumah tangga di daftar peserta sebuah acara yang disinkronkan ditugaskan ke acara itu, dan penugasan yang diubah dikirim kembali ke kalender. Anggota dikenali dari alamat email di kontak mereka. Acara dengan peserta atau penyelenggara dari luar rumah tangga hanya dibaca: daftar pesertanya tidak pernah diubah. Kalender langganan dan Outlook tidak termasuk.",
+            "attendeesSaved": "Pengaturan peserta disimpan.",
             "backfillTitle": "Lengkapi penugasan",
             "backfillDescription": "Penerima tugas default hanya berlaku untuk janji temu yang diimpor setelah diatur. Di sini Anda dapat menerapkannya sekali ke janji temu yang sudah diimpor dari semua akun.",
             "backfillAction": "Terapkan ke janji temu yang ada",

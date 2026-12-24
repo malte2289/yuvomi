@@ -3299,6 +3299,10 @@
         "apiTokensMcpHint": "Disse tokenene fungerer også som Bearer-tokens for MCP-endepunktet på /mcp (f.eks. i Claude Desktop, for å opprette oppgaver, handlevarer og hendelser via AI).",
         "sync": {
             "defaultAssigneeNone": "Ingen",
+            "attendeesTitle": "Deltakere",
+            "attendeesLabel": "Synkroniser deltakere med tildelingen",
+            "attendeesHint": "Husstandsmedlemmer på deltakerlisten til en synkronisert avtale blir tildelt den, og en endret tildeling går tilbake til kalenderen. Medlemmer gjenkjennes på e-postadressen i kontakten sin. En avtale med deltakere eller en arrangør utenfor husstanden blir bare lest: deltakerlisten endres aldri. Kalendere du abonnerer på og Outlook er ikke med.",
+            "attendeesSaved": "Innstillingen for deltakere er lagret.",
             "backfillTitle": "Fyll ut tildelinger",
             "backfillDescription": "En standardansvarlig gjelder kun for avtaler som er importert etter at den ble satt. Her kan du bruke den én gang på avtaler som allerede er importert fra alle kontoer.",
             "backfillAction": "Bruk på eksisterende avtaler",
