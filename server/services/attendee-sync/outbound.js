@@ -13,7 +13,7 @@
 import { createLogger } from '../../logger.js';
 import { emailMatchKey } from '../../utils/email-match.js';
 import { readICSAttendees, patchICSAttendees } from '../../utils/ics-patch.js';
-import { attendeeDirectory, attendeeSyncEnabled, googleAttendeeList } from './directory.js';
+import { attendeeDirectory, attendeeSyncEnabled, davAccountAddresses, googleAttendeeList } from './directory.js';
 
 /** @typedef {import('./directory.js').Connection} Connection */
 /** @typedef {{ address: string, name: string }} AttendeePerson */
@@ -153,24 +153,6 @@ export function icsWithAttendees(conn, event, plan, ics) {
     add: missingFrom(plan, list.attendees.map((a) => a.address)),
     removes: (address) => plan.remove.has(emailMatchKey(address)),
   });
-}
-
-/**
- * The user name of a CalDAV or iCloud account; often the address its events are
- * organized under.
- * @param {Connection} conn
- * @param {string} source
- * @param {number|null} [accountId]
- * @returns {(string|null)[]}
- */
-export function davAccountAddresses(conn, source, accountId = null) {
-  if (source === 'apple') {
-    return [
-      conn.prepare("SELECT value FROM sync_config WHERE key = 'apple_username'").get()?.value ?? null,
-      process.env.APPLE_USERNAME ?? null,
-    ];
-  }
-  return [conn.prepare('SELECT username FROM caldav_accounts WHERE id = ?').get(accountId)?.username ?? null];
 }
 
 /**

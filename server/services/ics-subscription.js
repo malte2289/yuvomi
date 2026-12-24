@@ -296,7 +296,7 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
 
     // Haushaltsmitglieder unter den Teilnehmern; null, solange der Abgleich aus ist.
     const attendeeReader = attendeeInbound(database);
-    const withPeople = new Set();
+    const withAttendees = new Set();
 
     withTx(database, () => {
       for (const ev of flatEvents) {
@@ -307,7 +307,7 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
           // Lesepfad liefert sie als cal_color aus ics_subscriptions nach.
           const color    = ev.color ?? null;
           const existing = findExisting.get(sub.id, ev.uid);
-          const people   = attendeeReader?.read(ev) ?? null;
+          const reading  = attendeeReader?.read(ev) ?? null;
           // Der Feed-Stand in genau der Form, die der Reset zurückschreibt.
           const feedOriginal = JSON.stringify({
             title:          ev.summary     ?? null,
@@ -334,13 +334,13 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
             // behaelt ihren Start und damit auch ihre Erinnerungen.
             if (updated) followInboundStartChange(database, existing.id, existing.start_datetime, ev.dtstart);
             // Wie die Felder: ein lokal bearbeiteter Termin folgt dem Feed nicht mehr.
-            if (people && !existing.user_modified && attendeeReader?.apply(existing.id, people)) changedEvents++;
+            if (reading && !existing.user_modified && attendeeReader?.apply(existing.id, reading)) changedEvents++;
           } else {
             const inserted = insertEvent.run(ev.summary, ev.description, ev.dtstart, ev.dtend,
               ev.allDay ? 1 : 0, ev.location, color, ev.uid, sub.id, ev.rrule, createdBy, feedOriginal,
               providerStatusOf(ev));
-            if (people) attendeeReader?.apply(Number(inserted.lastInsertRowid), people);
-            if (people?.present.size) withPeople.add(ev.uid);
+            if (reading) attendeeReader?.apply(Number(inserted.lastInsertRowid), reading);
+            if (reading?.present.size) withAttendees.add(ev.uid);
             changedEvents++;
           }
         } catch (err) { log.error(`Upsert UID ${ev.uid}: ${err.message}`); }
@@ -351,7 +351,7 @@ async function syncOne(database, sub, { rethrowFetch = false } = {}) {
       const defaultAssignees = readDefaultAssignees(database, 'subscription', sub.id);
       if (defaultAssignees.length) {
         for (const ev of flatEvents) {
-          if (existingUids.has(ev.uid) || withPeople.has(ev.uid)) continue;
+          if (existingUids.has(ev.uid) || withAttendees.has(ev.uid)) continue;
           const row = database.prepare(
             'SELECT id FROM calendar_events WHERE subscription_id = ? AND external_calendar_id = ?'
           ).get(sub.id, ev.uid);

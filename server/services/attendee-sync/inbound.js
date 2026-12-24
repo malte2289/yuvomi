@@ -9,7 +9,9 @@
  * Dependencies: services/event-assignments.ts, services/sync-assignment.js
  */
 import { setEventAssignments } from '../event-assignments.ts';
-import { settlePastInheritedReminders } from '../sync-assignment.js';
+import {
+  assignNewOverride, reassignDefaultOnCalendarMove, settlePastInheritedReminders,
+} from '../sync-assignment.js';
 import { remindAtCompareKey } from '../../utils/reminder-schedule.js';
 import { attendeeDirectory } from './directory.js';
 
@@ -93,4 +95,37 @@ export function attendeeInbound(conn, accountAddresses = []) {
       return added.length || gone.length ? reassign(eventId, added, gone) : false;
     },
   };
+}
+
+/** @typedef {ReturnType<typeof attendeeInbound>} AttendeeReader  `null` while the setting is off */
+
+/**
+ * The assignment of a stored event that was read again. Members named on its list
+ * keep the default people of its calendar away, also when it moved to another one.
+ *
+ * @param {Connection} conn
+ * @param {AttendeeReader} reader
+ * @param {AttendeeReading|null} reading  what this event's list says, `null` without one
+ * @param {number} eventId
+ * @param {Parameters<typeof reassignDefaultOnCalendarMove>[2]} move
+ * @returns {boolean} whether the attendee list changed the assignment
+ */
+export function assignReadEvent(conn, reader, reading, eventId, move) {
+  if (!reading?.present.size) reassignDefaultOnCalendarMove(conn, eventId, move);
+  return reading ? !!reader?.apply(eventId, reading) : false;
+}
+
+/**
+ * The assignment of an event read for the first time: the members on its list take
+ * the place of the default people. A changed occurrence first inherits its series.
+ *
+ * @param {Connection} conn
+ * @param {AttendeeReader} reader
+ * @param {AttendeeReading|null} reading
+ * @param {number} eventId
+ * @param {{ seriesId: number|null, defaultUserIds: number[] }} assignment
+ */
+export function assignNewEvent(conn, reader, reading, eventId, { seriesId, defaultUserIds }) {
+  assignNewOverride(conn, eventId, seriesId, reading?.present.size ? [] : defaultUserIds);
+  if (reading) reader?.apply(eventId, reading, { seriesId });
 }

@@ -18,7 +18,7 @@ import { createLogger } from '../logger.js';
 const log = createLogger('Apple');
 
 import { withTx } from '../db/tx.ts';
-import { assignNewOverride, calendarDefaultAssignees, reassignDefaultOnCalendarMove } from './sync-assignment.js';
+import { calendarDefaultAssignees } from './sync-assignment.js';
 import { pruneDeletedEvents, countSourceEvents, deleteSourceEvents } from './calendar-prune.js';
 import { readSyncOutcome, withSyncOutcome } from './sync-outcome.js';
 import { runSerializedDb } from '../utils/sync-lock.js';
@@ -30,8 +30,9 @@ import { processPendingDeletions, processPendingUpdates, flushAccount } from './
 import { rruleLine } from './recurrence.js';
 import { eventDateTimeFields, rruleForDtstart } from '../utils/ics-datetime.js';
 import { attendeeLines } from '../utils/ics-patch.js';
-import { attendeeInbound } from './attendee-sync/inbound.js';
-import { attendeesForUpload, davAccountAddresses } from './attendee-sync/outbound.js';
+import { attendeeInbound, assignNewEvent, assignReadEvent } from './attendee-sync/inbound.js';
+import { davAccountAddresses } from './attendee-sync/directory.js';
+import { attendeesForUpload } from './attendee-sync/outbound.js';
 import { vtimezoneFor } from '../utils/vtimezone.js';
 import { householdTimeZone } from '../utils/timezone.js';
 import { createCalDAVClient, createUploadGate, supportsComponent, acceptsNewEntries } from '../utils/caldav-client.js';
@@ -398,8 +399,8 @@ async function uploadLocalEvents(conn, client, defaultCal, { stop = null, stillW
     const [event] = collectLocalOutboundEvents(conn, listed.id);
     if (!event) continue;
     try {
-      const attendees = attendeesForUpload(conn, event.id);
-      const icsData = buildICS(conn, event, householdZone, attendees?.people);
+      const upload = attendeesForUpload(conn, event.id);
+      const icsData = buildICS(conn, event, householdZone, upload?.people);
       const uid     = outbound.eventUidFor(conn, event.id);
 
       // Ein 412 auf den eigenen Namen ist der eigene frühere Upload und wird
@@ -418,7 +419,7 @@ async function uploadLocalEvents(conn, client, defaultCal, { stop = null, stillW
       // wurde, bleibt lokal, und sein Objekt wird wieder entfernt.
       outbound.bookEventUpload(conn, event, {
         source: 'apple', uid, objectUrl, calRefId, adopted, calendarUrl: defaultCal.url,
-        wantsUploadHere: stillWantsUpload, snapshot: icsSnapshot(event, icsData, uid, householdZone), attendees,
+        wantsUploadHere: stillWantsUpload, snapshot: icsSnapshot(event, icsData, uid, householdZone), attendeeUpload: upload,
       });
     } catch (err) {
       if (!uploadGate.refused(defaultCal.url, err)) {
@@ -606,7 +607,7 @@ async function runSync(conn, { makeClient } = {}) {
           if (existing?.outbound_dirty) continue;
 
           // Haushaltsmitglieder unter den Teilnehmern; null, solange der Abgleich aus ist.
-          const people = attendeeReader?.read(/** @type {any} */ (ev)) ?? null;
+          const reading = attendeeReader?.read(/** @type {any} */ (ev)) ?? null;
           let eventId;
           if (existing) {
             // color nur überschreiben, solange der Nutzer nicht lokal umgefärbt
@@ -655,12 +656,11 @@ async function runSync(conn, { makeClient } = {}) {
             followInboundStartChange(conn, eventId, existing.start_datetime, when.dtstart);
             // Von einem Kalender in einen anderen verschoben (#1270): die
             // unangetastete Standard-Zuweisung zieht mit um.
-            if (!people?.present.size) reassignDefaultOnCalendarMove(conn, eventId, {
+            assignReadEvent(conn, attendeeReader, reading, eventId, {
               fromCalRefId: existing.calendar_ref_id,
               toCalRefId: calRefId,
               toDefaultUserIds: calDefaultAssignees,
             });
-            if (people) attendeeReader?.apply(eventId, people);
           } else {
             const inserted = conn.prepare(`
               INSERT INTO calendar_events
@@ -682,8 +682,7 @@ async function runSync(conn, { makeClient } = {}) {
                   WHERE external_calendar_id = ? AND external_source = 'apple' ORDER BY id LIMIT 1
                 `).get(ev.seriesUid)?.id ?? null
               : null;
-            assignNewOverride(conn, eventId, seriesId, people?.present.size ? [] : calDefaultAssignees);
-            if (people) attendeeReader?.apply(eventId, people, { seriesId });
+            assignNewEvent(conn, attendeeReader, reading, eventId, { seriesId, defaultUserIds: calDefaultAssignees });
           }
 
           // EXDATE + ersetzte Override-Termine als Instanz-Ausnahmen ablegen,
