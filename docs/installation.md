@@ -1136,7 +1136,7 @@ takes them off the list. A member is recognized by the email address in their co
 without one takes no part. Yuvomi asks the calendar to send no invitations or updates for these
 changes; whether a CalDAV server follows that is up to the server. An event with an attendee or an
 organizer from outside the household keeps its list as it is, whatever changes here, and those addresses
-are not stored. Outlook and the one-time ICS import are not included. After it is switched on, the
+are not stored. Subscribed calendars, Outlook and the one-time ICS import are not included. After it is switched on, the
 next Google run reads every enabled calendar in full once.
 
 Reminders are not part of the sync. Yuvomi does not import the notifications set on an event in

@@ -21,18 +21,15 @@ process.env.DB_PATH = ':memory:';
 
 import { describe, it, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 
 const dbmod = await import('../server/db.js');
 const db = dbmod.get();
 const { sync: caldavSync } = /** @type {any} */ (await import('../server/services/caldav-sync.js'));
 const { sync: googleSync, __test: google } = /** @type {any} */ (await import('../server/services/google-calendar.js'));
 const { sync: appleSync } = /** @type {any} */ (await import('../server/services/apple-calendar.js'));
-const { sync: feedSync } = /** @type {any} */ (await import('../server/services/ics-subscription.js'));
 const { writeDefaultAssignees } = await import('../server/services/default-assignees.js');
 const { patchICSAttendees, readICSAttendees, unfoldICS } = await import('../server/utils/ics-patch.js');
 const { attendeeLine } = await import('../server/utils/ics-attendees.js');
-const { shiftDateKey, todayKey } = await import('../server/utils/timezone.js');
 const { createCalendarApp } = await import('./calendar-app.js');
 
 const HOME = 'https://dav.example/home/';
@@ -57,8 +54,8 @@ const enable = (on = true) => setCfg('calendar_sync_attendees', on ? '1' : '0');
 
 function reset() {
   for (const table of ['event_attendee_sync', 'event_attendee_locks', 'reminders', 'event_assignments', 'calendar_event_exceptions',
-    'calendar_events', 'calendar_pending_deletions', 'external_calendar_assignees', 'ics_subscription_assignees', 'external_calendars',
-    'caldav_calendar_selection', 'caldav_accounts', 'google_calendar_selection', 'ics_subscriptions', 'contact_emails', 'contacts',
+    'calendar_events', 'calendar_pending_deletions', 'external_calendar_assignees', 'external_calendars',
+    'caldav_calendar_selection', 'caldav_accounts', 'google_calendar_selection', 'contact_emails', 'contacts',
     'sync_config', 'users']) db.prepare(`DELETE FROM ${table}`).run();
   OWNER = addUser('owner', null);
   ANNA = addUser('anna');
@@ -580,9 +577,9 @@ describe('attendees: Google', () => {
   });
 });
 
-// -------------------------------------------------------------- iCloud and feeds
+// -------------------------------------------------------------- iCloud
 
-describe('attendees: iCloud and feeds', () => {
+describe('attendees: iCloud', () => {
   beforeEach(reset);
 
   it('iCloud: reads members and writes the change', async () => {
@@ -598,56 +595,6 @@ describe('attendees: iCloud and feeds', () => {
     const lines = dav.data().filter((l) => l.startsWith('ATTENDEE'));
     assert.equal(lines.length, 1);
     assert.match(lines[0], /ben@home\.example$/);
-  });
-
-  it('a feed is read only, and an event edited here no longer follows it', async () => {
-    process.env.ICS_SUBSCRIPTION_ALLOW_PRIVATE_NETWORK = '1';
-    const day = shiftDateKey(todayKey(db), 30).replace(/-/g, '');
-    const feed = (/** @type {string[]} */ lines) => ics({ lines }).replaceAll('20350401', day);
-    let body = feed([at('anna@home.example'), at(STRANGER)]);
-    const host = http.createServer((_req, res) => { res.writeHead(200, { 'Content-Type': 'text/calendar' }); res.end(body); });
-    await new Promise((resolve) => { host.listen(0, '127.0.0.1', () => resolve(undefined)); });
-    try {
-      const { port } = /** @type {any} */ (host.address());
-      const sub = Number(db.prepare("INSERT INTO ics_subscriptions (name, url, color, created_by) VALUES ('Feed', ?, '#123456', ?) RETURNING id")
-        .get(`http://127.0.0.1:${port}/cal.ics`, OWNER).id);
-      writeDefaultAssignees(db, 'subscription', sub, [CHRIS]);
-      await feedSync(sub);
-      assert.deepEqual(people(UID), [ANNA]);
-      storedNowhere(STRANGER);
-      body = feed([at('ben@home.example')]);
-      await feedSync(sub);
-      assert.deepEqual(people(UID), [BEN]);
-      db.prepare('UPDATE calendar_events SET user_modified = 1').run();
-      body = feed([at('anna@home.example')]);
-      await feedSync(sub);
-      assert.deepEqual(people(UID), [BEN]);
-    } finally {
-      host.close();
-    }
-  });
-  it('a feed that answers 304 still gets its people once the sync is on', async () => {
-    enable(false);
-    process.env.ICS_SUBSCRIPTION_ALLOW_PRIVATE_NETWORK = '1';
-    const day = shiftDateKey(todayKey(db), 30).replace(/-/g, '');
-    const body = ics({ lines: [at('anna@home.example')] }).replaceAll('20350401', day);
-    const host = http.createServer((req, res) => {
-      if (req.headers['if-none-match'] === '"v1"') { res.writeHead(304); res.end(); return; }
-      res.writeHead(200, { 'Content-Type': 'text/calendar', ETag: '"v1"' });
-      res.end(body);
-    });
-    await new Promise((resolve) => { host.listen(0, '127.0.0.1', () => resolve(undefined)); });
-    try {
-      const { port } = /** @type {any} */ (host.address());
-      const sub = Number(db.prepare("INSERT INTO ics_subscriptions (name, url, color, created_by) VALUES ('Feed', ?, '#123456', ?) RETURNING id")
-        .get(`http://127.0.0.1:${port}/cal.ics`, OWNER).id);
-      await feedSync(sub);
-      enable();
-      await feedSync(sub);
-      assert.deepEqual(people(UID), [ANNA]);
-    } finally {
-      host.close();
-    }
   });
 });
 
