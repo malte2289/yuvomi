@@ -8,7 +8,7 @@ import { createLogger } from '../../logger.js';
 import * as outbound from '../calendar-outbound/index.js';
 import {
   attendeePlan, attendeesForUpload, googleAttendeesAfter, noteAttendeeChanges,
-} from '../attendee-sync/outbound.js';
+} from '../attendee-sync/outbound.ts';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import { outboundTimeZone, buildGoogleRequest } from './fields.js';
 import {

@@ -9,7 +9,7 @@ import { upsertExternalCalendar } from '../external-calendars.js';
 import * as outbound from '../calendar-outbound/index.js';
 import { escapeICSText } from '../../utils/ics-format.js';
 import { attendeeLines } from '../../utils/ics-patch.js';
-import { attendeesForUpload } from '../attendee-sync/outbound.js';
+import { attendeesForUpload } from '../attendee-sync/outbound.ts';
 import { eventDateTimeFields, rruleForDtstart } from '../../utils/ics-datetime.js';
 import { vtimezoneFor } from '../../utils/vtimezone.js';
 import { householdTimeZone } from '../../utils/timezone.js';

@@ -11,7 +11,7 @@
 
 import { rruleLine } from '../services/recurrence.js';
 import { vtimezoneFor } from './vtimezone.js';
-import { attendeeAddressOfLine, attendeeLine, readCalendarUsers } from './ics-attendees.js';
+import { attendeeAddressOfLine, attendeeLine, readCalendarUsers } from './ics-attendees.ts';
 
 // Properties, die Yuvomi verwaltet und daher ersetzen darf - je Komponente.
 //

@@ -13,17 +13,12 @@ import {
   assignNewOverride, reassignDefaultOnCalendarMove, settlePastInheritedReminders,
 } from '../sync-assignment.js';
 import { remindAtCompareKey } from '../../utils/reminder-schedule.js';
-import { attendeeDirectory } from './directory.js';
-
-/** @typedef {import('./directory.js').Connection} Connection */
-/** @typedef {import('./directory.js').AttendeeReading} AttendeeReading */
+import { attendeeDirectory, type Connection, type AttendeeReading } from './directory.ts';
 
 /**
  * One reader per run and account, `null` while the setting is off.
- * @param {Connection} conn
- * @param {(string|null|undefined)[]} [accountAddresses]
  */
-export function attendeeInbound(conn, accountAddresses = []) {
+export function attendeeInbound(conn: Connection, accountAddresses: (string | null | undefined)[] = []) {
   const directory = attendeeDirectory(conn, accountAddresses);
   if (!directory) return null;
 
@@ -45,10 +40,9 @@ export function attendeeInbound(conn, accountAddresses = []) {
   const primary = conn.prepare('SELECT assigned_to FROM calendar_events WHERE id = ?');
   const setPrimary = conn.prepare('UPDATE calendar_events SET assigned_to = ? WHERE id = ?');
 
-  /** @param {number} eventId @param {number[]} added @param {number[]} gone */
-  function reassign(eventId, added, gone) {
-    const first = primary.get(eventId)?.assigned_to ?? null;
-    const before = [...new Set([first, ...assigned.all(eventId).map((/** @type {any} */ r) => r.user_id)])]
+  function reassign(eventId: number, added: number[], gone: number[]): boolean {
+    const first = (primary.get(eventId) as { assigned_to: number | null } | undefined)?.assigned_to ?? null;
+    const before = [...new Set([first, ...(assigned.all(eventId) as { user_id: number }[]).map((r) => r.user_id)])]
       .filter((id) => id !== null);
     const after = [...before.filter((id) => !gone.includes(id)), ...added.filter((id) => !before.includes(id))];
     if (after.length === before.length && after.every((id, i) => id === before[i])) return false;
@@ -65,20 +59,19 @@ export function attendeeInbound(conn, accountAddresses = []) {
 
     /**
      * The event has just been read and nothing local waits on it.
-     * @param {number} eventId
-     * @param {AttendeeReading} reading
-     * @param {{ seriesId?: number|null }} [options]  the series a new changed occurrence
-     *   belongs to, whose assignment it has just inherited
-     * @returns {boolean} whether the assignment changed
+     * @param options  the series a new changed occurrence belongs to, whose
+     *   assignment it has just inherited
+     * @returns whether the assignment changed
      */
-    apply(eventId, reading, { seriesId = null } = {}) {
+    apply(eventId: number, reading: AttendeeReading, { seriesId = null }: { seriesId?: number | null } = {}): boolean {
       if (seriesId !== null) inherit.run(eventId, seriesId);
       dropUnread.run(eventId);
       dropWanted.run(eventId);
       if (reading.writable) unlock.run(eventId);
       else lock.run(eventId);
 
-      const before = new Map(known.all(eventId).map((/** @type {any} */ r) => [r.user_id, r.address]));
+      const before = new Map((known.all(eventId) as { user_id: number; address: string }[])
+        .map((r) => [r.user_id, r.address]));
       const added = [];
       for (const [userId, address] of reading.present) {
         if (!before.has(userId)) added.push(userId);
@@ -97,20 +90,23 @@ export function attendeeInbound(conn, accountAddresses = []) {
   };
 }
 
-/** @typedef {ReturnType<typeof attendeeInbound>} AttendeeReader  `null` while the setting is off */
+/** `null` while the setting is off */
+export type AttendeeReader = ReturnType<typeof attendeeInbound>;
 
 /**
  * The assignment of a stored event that was read again. Members named on its list
  * keep the default people of its calendar away, also when it moved to another one.
  *
- * @param {Connection} conn
- * @param {AttendeeReader} reader
- * @param {AttendeeReading|null} reading  what this event's list says, `null` without one
- * @param {number} eventId
- * @param {Parameters<typeof reassignDefaultOnCalendarMove>[2]} move
- * @returns {boolean} whether the attendee list changed the assignment
+ * @param reading  what this event's list says, `null` without one
+ * @returns whether the attendee list changed the assignment
  */
-export function assignReadEventWithAttendees(conn, reader, reading, eventId, move) {
+export function assignReadEventWithAttendees(
+  conn: Connection,
+  reader: AttendeeReader,
+  reading: AttendeeReading | null,
+  eventId: number,
+  move: Parameters<typeof reassignDefaultOnCalendarMove>[2],
+): boolean {
   if (!reading?.present.size) reassignDefaultOnCalendarMove(conn, eventId, move);
   return reading ? !!reader?.apply(eventId, reading) : false;
 }
@@ -118,14 +114,14 @@ export function assignReadEventWithAttendees(conn, reader, reading, eventId, mov
 /**
  * The assignment of an event read for the first time: the members on its list take
  * the place of the default people. A changed occurrence first inherits its series.
- *
- * @param {Connection} conn
- * @param {AttendeeReader} reader
- * @param {AttendeeReading|null} reading
- * @param {number} eventId
- * @param {{ seriesId: number|null, defaultUserIds: number[] }} assignment
  */
-export function assignNewEventWithAttendees(conn, reader, reading, eventId, { seriesId, defaultUserIds }) {
+export function assignNewEventWithAttendees(
+  conn: Connection,
+  reader: AttendeeReader,
+  reading: AttendeeReading | null,
+  eventId: number,
+  { seriesId, defaultUserIds }: { seriesId: number | null; defaultUserIds: number[] },
+): void {
   assignNewOverride(conn, eventId, seriesId, reading?.present.size ? [] : defaultUserIds);
   if (reading) reader?.apply(eventId, reading, { seriesId });
 }

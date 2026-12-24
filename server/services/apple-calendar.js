@@ -30,9 +30,9 @@ import { processPendingDeletions, processPendingUpdates, flushAccount } from './
 import { rruleLine } from './recurrence.js';
 import { eventDateTimeFields, rruleForDtstart } from '../utils/ics-datetime.js';
 import { attendeeLines } from '../utils/ics-patch.js';
-import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from './attendee-sync/inbound.js';
-import { davAccountAddresses } from './attendee-sync/directory.js';
-import { attendeesForUpload } from './attendee-sync/outbound.js';
+import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from './attendee-sync/inbound.ts';
+import { davAccountAddresses } from './attendee-sync/directory.ts';
+import { attendeesForUpload } from './attendee-sync/outbound.ts';
 import { vtimezoneFor } from '../utils/vtimezone.js';
 import { householdTimeZone } from '../utils/timezone.js';
 import { createCalDAVClient, createUploadGate, supportsComponent, acceptsNewEntries } from '../utils/caldav-client.js';

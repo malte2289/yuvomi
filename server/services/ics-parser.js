@@ -8,7 +8,7 @@
 import {
   nextOccurrence, matchesRRuleByday, rruleLine, parseRRule, untilInstantMs,
 } from './recurrence.js';
-import { readCalendarUsers } from '../utils/ics-attendees.js';
+import { readCalendarUsers } from '../utils/ics-attendees.ts';
 import { resolveIcalColor } from '../utils/ical-color.js';
 import { hasExplicitZone, isReadableStamp, localToUTC, localToUTCOccurrence, utcToWall } from '../utils/timezone.js';
 import { instantKey, rawOccurrenceKey } from './imported-occurrence-key.js';

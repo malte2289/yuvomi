@@ -8,37 +8,36 @@
  *
  * The change waits in `event_attendee_sync.wanted` beside `outbound_dirty` and is
  * settled in calendar-outbound/queue.js with the fields of the same request.
- * Dependencies: ./directory.js, utils/ics-patch.js
+ * Dependencies: ./directory.ts, utils/ics-patch.js
  */
 import { createLogger } from '../../logger.js';
 import { emailMatchKey } from '../../utils/email-match.js';
 import { readICSAttendees, patchICSAttendees } from '../../utils/ics-patch.js';
-import { attendeeDirectory, attendeeSyncEnabled, davAccountAddresses, googleAttendeeList } from './directory.js';
+import {
+  attendeeDirectory, attendeeSyncEnabled, davAccountAddresses, googleAttendeeList, type Connection,
+} from './directory.ts';
 
-/** @typedef {import('./directory.js').Connection} Connection */
-/** @typedef {{ address: string, name: string }} AttendeePerson */
-/**
- * @typedef {object} AttendeePlan
- * @property {{ user_id: number, wanted: number }[]} rows  what it was built from
- * @property {(AttendeePerson & { keys: Set<string> })[]} add
- * @property {Set<string>} remove  address keys
- */
+type AttendeePerson = { address: string; name: string };
+type WantedRow = { user_id: number; wanted: number; address: string | null };
+export type AttendeePlan = {
+  /** what it was built from */
+  rows: WantedRow[];
+  add: (AttendeePerson & { keys: Set<string> })[];
+  /** address keys */
+  remove: Set<string>;
+};
 
 const log = createLogger('AttendeeSync');
 
-/** @returns {number[]} */
-const assignedIds = (/** @type {Connection} */ conn, /** @type {number} */ eventId) => conn.prepare(
+const assignedIds = (conn: Connection, eventId: number): number[] => (conn.prepare(
   'SELECT user_id FROM event_assignments WHERE event_id = ? ORDER BY user_id'
-).all(eventId).map((/** @type {any} */ r) => Number(r.user_id));
+).all(eventId) as { user_id: number }[]).map((r) => Number(r.user_id));
 
 /**
  * Notes who was assigned or unassigned since `before`.
- * @param {Connection} conn
- * @param {number} eventId
- * @param {readonly number[]} before
- * @returns {boolean} whether something waits for the push now
+ * @returns whether something waits for the push now
  */
-export function noteAttendeeChanges(conn, eventId, before) {
+export function noteAttendeeChanges(conn: Connection, eventId: number, before: readonly number[]): boolean {
   const directory = attendeeDirectory(conn);
   if (!directory || conn.prepare('SELECT 1 FROM event_attendee_locks WHERE event_id = ?').get(eventId)) return false;
   const after = assignedIds(conn, eventId);
@@ -57,19 +56,15 @@ export function noteAttendeeChanges(conn, eventId, before) {
 
 /**
  * What waits for the attendee list of an event, `null` when nothing does.
- * @param {Connection} conn
- * @param {number} eventId
- * @returns {AttendeePlan|null}
  */
-export function attendeePlan(conn, eventId) {
+export function attendeePlan(conn: Connection, eventId: number): AttendeePlan | null {
   const rows = conn.prepare(
     'SELECT user_id, wanted, address FROM event_attendee_sync WHERE event_id = ? AND wanted IS NOT NULL ORDER BY user_id'
-  ).all(eventId);
+  ).all(eventId) as WantedRow[];
   if (!rows.length) return null;
   const directory = attendeeDirectory(conn);
   if (!directory) return null;
-  /** @type {AttendeePlan} */
-  const plan = { rows, add: [], remove: new Set() };
+  const plan: AttendeePlan = { rows, add: [], remove: new Set() };
   const assigned = assignedIds(conn, eventId);
   for (const row of rows) {
     const member = directory.member(row.user_id);
@@ -83,31 +78,26 @@ export function attendeePlan(conn, eventId) {
 
 /**
  * Settles a sent plan and says whether a change that came in meanwhile still waits.
- * What the server made of the list is learned by reading it (inbound.js), not here.
- * @param {Connection} conn
- * @param {number} eventId
- * @param {AttendeePlan|null} [plan]
- * @returns {boolean}
+ * What the server made of the list is learned by reading it (inbound.ts), not here.
  */
-export function settleAttendeePlan(conn, eventId, plan = null) {
+export function settleAttendeePlan(conn: Connection, eventId: number, plan: AttendeePlan | null = null): boolean {
   const settle = conn.prepare('UPDATE event_attendee_sync SET wanted = NULL WHERE event_id = ? AND user_id = ? AND wanted = ?');
   for (const row of plan?.rows ?? []) settle.run(eventId, row.user_id, row.wanted);
   return attendeeSyncEnabled(conn)
     && !!conn.prepare('SELECT 1 FROM event_attendee_sync WHERE event_id = ? AND wanted IS NOT NULL').get(eventId);
 }
 
-/** Gives up what waits, together with `clearOutbound()`. @param {Connection} conn @param {number} eventId */
-export function dropAttendeePlan(conn, eventId) {
+/** Gives up what waits, together with `clearOutbound()`. */
+export function dropAttendeePlan(conn: Connection, eventId: number): void {
   conn.prepare('UPDATE event_attendee_sync SET wanted = NULL WHERE event_id = ? AND wanted IS NOT NULL').run(eventId);
 }
 
-const leftAlone = (/** @type {number} */ eventId) => {
+const leftAlone = (eventId: number): null => {
   log.info(`Event ${eventId} has attendees or an organizer outside the household, its attendee list stays as it is.`);
   return null;
 };
 
-/** @param {AttendeePlan} plan @param {(string|null|undefined)[]} addresses */
-const missingFrom = (plan, addresses) => {
+const missingFrom = (plan: AttendeePlan, addresses: (string | null | undefined)[]) => {
   const listed = new Set(addresses.map(emailMatchKey));
   return plan.add.filter((person) => ![...person.keys].some((key) => listed.has(key)));
 };
@@ -117,33 +107,34 @@ const missingFrom = (plan, addresses) => {
  * now, since a patch replaces it as a whole. `null`: do not send the field.
  * The `etag` goes along, so that a list changed in between is not overwritten.
  *
- * @param {Connection} conn
- * @param {number} eventId
- * @param {AttendeePlan} plan
- * @param {any} item  the event as Google answers it
- * @returns {{ attendees: object[], etag: string|null }|null}
+ * @param item  the event as Google answers it
  */
-export function googleAttendeesAfter(conn, eventId, plan, item) {
+export function googleAttendeesAfter(
+  conn: Connection,
+  eventId: number,
+  plan: AttendeePlan,
+  item: any,
+): { attendees: object[]; etag: string | null } | null {
   const list = googleAttendeeList(item);
   const directory = attendeeDirectory(conn);
   if (!list || !directory) return null;
   if (!directory.read(list).writable) return leftAlone(eventId);
   const current = item.attendees ?? [];
-  const kept = current.filter((/** @type {any} */ a) => !plan.remove.has(emailMatchKey(a.email)));
-  const added = missingFrom(plan, current.map((/** @type {any} */ a) => a.email));
+  const kept = current.filter((a: any) => !plan.remove.has(emailMatchKey(a.email)));
+  const added = missingFrom(plan, current.map((a: any) => a.email));
   if (kept.length === current.length && !added.length) return null;
   return { attendees: [...kept, ...added.map(({ address }) => ({ email: address }))], etag: item.etag ?? null };
 }
 
 /**
  * The calendar object after `plan`. Every other line of it stays as it is.
- * @param {Connection} conn
- * @param {{ id: number, external_source: string, external_calendar_id: string, caldav_account_id?: number|null }} event
- * @param {AttendeePlan|null} plan
- * @param {string} ics
- * @returns {string}
  */
-export function icsWithAttendees(conn, event, plan, ics) {
+export function icsWithAttendees(
+  conn: Connection,
+  event: { id: number; external_source: string; external_calendar_id: string; caldav_account_id?: number | null },
+  plan: AttendeePlan | null,
+  ics: string,
+): string {
   if (!plan) return ics;
   const list = readICSAttendees(ics, event.external_calendar_id);
   const directory = attendeeDirectory(conn, davAccountAddresses(conn, event.external_source, event.caldav_account_id));
@@ -158,11 +149,8 @@ export function icsWithAttendees(conn, event, plan, ics) {
 /**
  * The people a new event brings along on its first upload. `null` while the setting
  * is off, so that the booking afterwards knows the list was not sent.
- * @param {Connection} conn
- * @param {number} eventId
- * @returns {{ ids: number[], people: AttendeePerson[] }|null}
  */
-export function attendeesForUpload(conn, eventId) {
+export function attendeesForUpload(conn: Connection, eventId: number): { ids: number[]; people: AttendeePerson[] } | null {
   const directory = attendeeDirectory(conn);
   if (!directory) return null;
   const ids = assignedIds(conn, eventId);

@@ -28,7 +28,7 @@ import { nearestIcalColorName } from '../utils/ical-color.js';
 import { calendarDisplayName } from '../utils/calendar-meta.js';
 import { outboundEvent, outboundRecurrenceRule } from './outbound-dtstart.js';
 import { icsSnapshot } from './outbound-echo.js';
-import { attendeePlan, icsWithAttendees } from './attendee-sync/outbound.js';
+import { attendeePlan, icsWithAttendees } from './attendee-sync/outbound.ts';
 import { findObjectWithUid } from '../utils/own-uid.js';
 import { upsertExternalCalendar } from './external-calendars.js';
 import { isOriginRefusal, isAccountWideRefusal, sameObjectAddress, collectionUrlOf } from '../utils/caldav-client.js';

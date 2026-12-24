@@ -12,8 +12,8 @@ import { googleReading, isEcho } from '../outbound-echo.js';
 import {
   calendarDefaultAssignees,
 } from '../sync-assignment.js';
-import { attendeeSyncEnabled, googleAttendeeList, isGuestCopy } from '../attendee-sync/directory.js';
-import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from '../attendee-sync/inbound.js';
+import { attendeeSyncEnabled, googleAttendeeList, isGuestCopy } from '../attendee-sync/directory.ts';
+import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from '../attendee-sync/inbound.ts';
 import { recordSyncOutcome, withSyncOutcome } from '../sync-outcome.js';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import { shiftDateKey } from '../../utils/timezone.js';

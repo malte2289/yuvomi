@@ -29,7 +29,7 @@ const { sync: googleSync, __test: google } = /** @type {any} */ (await import('.
 const { sync: appleSync } = /** @type {any} */ (await import('../server/services/apple-calendar.js'));
 const { writeDefaultAssignees } = await import('../server/services/default-assignees.js');
 const { patchICSAttendees, readICSAttendees, unfoldICS } = await import('../server/utils/ics-patch.js');
-const { attendeeLine } = await import('../server/utils/ics-attendees.js');
+const { attendeeLine } = await import('../server/utils/ics-attendees.ts');
 const { createCalendarApp } = await import('./calendar-app.js');
 
 const HOME = 'https://dav.example/home/';

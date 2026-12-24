@@ -11,7 +11,7 @@
 
 import { createLogger } from '../../logger.js';
 import { isAccountWideRefusal } from '../../utils/caldav-client.js';
-import { dropAttendeePlan, noteAttendeeChanges, settleAttendeePlan } from '../attendee-sync/outbound.js';
+import { dropAttendeePlan, noteAttendeeChanges, settleAttendeePlan } from '../attendee-sync/outbound.ts';
 import {
   MAX_OUTBOUND_ATTEMPTS, OUTBOUND_SOURCES, mirroredFieldsChanged, outboundFailureAction, sameCalendarUrl,
 } from './policy.js';
@@ -665,7 +665,7 @@ export function reloadEvent(conn, eventId) {
  * @param {object}      requested      die Zeile, auf deren Ziel der Umzug beruhte.
  *   Gleich `sent`, wenn Umzug und Änderung ein Aufruf sind (CalDAV); älter, wenn
  *   ein Provider erst verschiebt und danach getrennt patcht (Google).
- * @param {{ snapshot?: string|null, sentPlan?: import('../attendee-sync/outbound.js').AttendeePlan|null }} [booking]  `snapshot`: der Sende-
+ * @param {{ snapshot?: string|null, sentPlan?: import('../attendee-sync/outbound.ts').AttendeePlan|null }} [booking]  `snapshot`: der Sende-
  *   Schnappschuss dieses Aufrufs (#1956, services/outbound-echo.js), im selben
  *   Schreibvorgang gebucht. Fehlt er (ein Umzug ohne gesendete Felder), bleibt
  *   die Spalte, wie sie ist. `sentPlan`: die mitgesendete Änderung der Teilnehmer.
@@ -819,7 +819,7 @@ export function queueEventDeletion(conn, event) {
  * nimmt nur eine Zielwahl im Request einen vorgemerkten Umzug zurück.
  *
  * `assigneesBefore`: wer vor der Bearbeitung zugewiesen war. Mit eingeschaltetem
- * Teilnehmer-Abgleich geht der Unterschied mit hinaus (attendee-sync/outbound.js).
+ * Teilnehmer-Abgleich geht der Unterschied mit hinaus (attendee-sync/outbound.ts).
  * @param {Connection} conn
  * @returns {boolean} true, wenn etwas aussteht
  */

@@ -8,11 +8,9 @@
 
 /**
  * Splits an unfolded line at `separator` outside of quoted parameter values.
- * @param {string} text
- * @param {string} separator
  */
-function splitUnquoted(text, separator, limit = Infinity) {
-  const parts = [];
+function splitUnquoted(text: string, separator: string, limit = Infinity): string[] {
+  const parts: string[] = [];
   let current = '';
   let quoted = false;
   for (const ch of text) {
@@ -32,12 +30,11 @@ function splitUnquoted(text, separator, limit = Infinity) {
  * The address of a calendar user: the `mailto:` value, else the EMAIL parameter
  * (iCloud names a principal path as the value and the address beside it).
  * `null` when the line names no address.
- * @param {string} line
  */
-function readCalendarUser(line) {
+function readCalendarUser(line: string) {
   const [head, value = ''] = splitUnquoted(line, ':', 2);
   const [name, ...rawParams] = splitUnquoted(head, ';');
-  const params = new Map();
+  const params = new Map<string, string>();
   for (const raw of rawParams) {
     const eq = raw.indexOf('=');
     if (eq > 0) params.set(raw.slice(0, eq).trim().toUpperCase(), raw.slice(eq + 1).trim().replace(/^"(.*)"$/, '$1'));
@@ -51,8 +48,8 @@ function readCalendarUser(line) {
   };
 }
 
-/** The address on an ATTENDEE line, `undefined` when the line is no ATTENDEE. @param {string} line */
-export function attendeeAddressOfLine(line) {
+/** The address on an ATTENDEE line, `undefined` when the line is no ATTENDEE. */
+export function attendeeAddressOfLine(line: string): string | null | undefined {
   if (!/^ATTENDEE[;:]/i.test(line)) return undefined;
   return readCalendarUser(line).address;
 }
@@ -61,13 +58,15 @@ export function attendeeAddressOfLine(line) {
  * The people on one component. Lines of nested components do not count: an email
  * alarm (VALARM) carries ATTENDEE lines of its own, which are its recipients.
  *
- * @param {string[]} lines  unfolded lines between BEGIN and END of the component
- * @returns {{ organizer: { address: string|null }|null, attendees: { address: string|null, declined: boolean }[] }}
+ * @param lines  unfolded lines between BEGIN and END of the component
  */
-export function readCalendarUsers(lines) {
+export function readCalendarUsers(lines: string[]): {
+  organizer: { address: string | null } | null;
+  attendees: { address: string | null; declined: boolean }[];
+} {
   let depth = 0;
-  let organizer = null;
-  const attendees = [];
+  let organizer: { address: string | null } | null = null;
+  const attendees: { address: string | null; declined: boolean }[] = [];
   for (const line of lines) {
     if (/^BEGIN:/i.test(line)) { depth += 1; continue; }
     if (/^END:/i.test(line)) { depth -= 1; continue; }
@@ -82,9 +81,8 @@ export function readCalendarUsers(lines) {
 /**
  * An ATTENDEE line for a household member. SCHEDULE-AGENT=NONE (RFC 6638 §7.1)
  * tells the server to send no invitation for it.
- * @param {{ address: string, name?: string|null }} person
  */
-export function attendeeLine({ address, name }) {
+export function attendeeLine({ address, name }: { address: string; name?: string | null }): string {
   // A quoted parameter value knows no escape: quotes and control characters go.
   const cn = String(name ?? '').replace(/["\p{Cc}]/gu, ' ').trim();
   return `ATTENDEE;${cn ? `CN="${cn}";` : ''}CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;SCHEDULE-AGENT=NONE:mailto:${address}`;

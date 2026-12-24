@@ -12,7 +12,7 @@ import {
 } from '../caldav-upload-attempts.js';
 import { mirroredFieldsChanged, sameCalendarUrl } from './policy.js';
 import { queueDeletion, dropDeletion, reloadEvent, calendarExternalId, markOutbound } from './queue.js';
-import { noteAttendeeChanges } from '../attendee-sync/outbound.js';
+import { noteAttendeeChanges } from '../attendee-sync/outbound.ts';
 
 const log = createLogger('CalendarOutbound');
 

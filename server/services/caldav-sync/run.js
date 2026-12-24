@@ -16,8 +16,8 @@ import * as outbound from '../calendar-outbound/index.js';
 import {
   processPendingDeletions, processPendingUpdates, flushAccount, ObjectIndex,
 } from '../caldav-outbound.js';
-import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from '../attendee-sync/inbound.js';
-import { davAccountAddresses } from '../attendee-sync/directory.js';
+import { attendeeInbound, assignNewEventWithAttendees, assignReadEventWithAttendees } from '../attendee-sync/inbound.ts';
+import { davAccountAddresses } from '../attendee-sync/directory.ts';
 import { runSerializedDb } from '../../utils/sync-lock.js';
 import {
   createCalDAVClient, supportsComponent, withAccountOrigin,
