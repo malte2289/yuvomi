@@ -95,8 +95,6 @@ export function attendeeDirectory(conn, accountAddresses = []) {
   };
 }
 
-/** @typedef {NonNullable<ReturnType<typeof attendeeDirectory>>} AttendeeDirectory */
-
 /**
  * The attendee list of a Google event, or `null` when Google left entries out
  * (`attendeesOmitted`) and nothing can be concluded from it.
