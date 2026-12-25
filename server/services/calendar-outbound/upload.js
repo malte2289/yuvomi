@@ -10,7 +10,7 @@ import { collectionUrlOf } from '../../utils/caldav-client.js';
 import {
   noteUploadAttempt, settleUploadAttempt, uploadAttemptsAt, removeLeftoverUploads,
 } from '../caldav-upload-attempts.js';
-import { mirroredFieldsChanged, sameCalendarUrl } from './policy.js';
+import { ALL_CLEARED, clearedFields, mirroredFieldsChanged, sameCalendarUrl } from './policy.js';
 import { queueDeletion, dropDeletion, reloadEvent, calendarExternalId } from './queue.js';
 
 const log = createLogger('CalendarOutbound');
@@ -90,10 +90,12 @@ export async function uploadNewEvent(conn, client, calendar, uid, ics, { source,
  * `moveTo`: der Kalender, in den der Termin von hier aus weiterziehen soll
  * (#1881, siehe `bookEventUpload`). Im selben Schreibvorgang vorgemerkt.
  *
+ * `cleared`: die Felder, die mit dieser Änderung beim Anbieter zu leeren sind.
+ *
  * @param {import('./queue.js').Connection} conn
  * @returns {boolean} true, wenn die Zeile umgeschrieben wurde
  */
-export function markEventUploaded(conn, eventId, { source, uid, objectUrl, calRefId, adopted = false, onlyIfLocal = false, accountId = null, moveTo = null, snapshot }) {
+export function markEventUploaded(conn, eventId, { source, uid, objectUrl, calRefId, adopted = false, onlyIfLocal = false, accountId = null, moveTo = null, cleared = /** @type {string|null} */ (null), snapshot }) {
   // Ein CalDAV-Upload macht die Zeile zum Termin DIESES Kontos (#1860). Die
   // Spalte steht nur im CalDAV-Statement: Apple kennt kein Konto und lässt sie
   // unberührt.
@@ -110,6 +112,7 @@ export function markEventUploaded(conn, eventId, { source, uid, objectUrl, calRe
         seen_on_server = 0,
         color_modified = CASE WHEN color IS NOT NULL THEN 1 ELSE color_modified END,
         outbound_dirty = CASE WHEN ? = 1 THEN 1 ELSE outbound_dirty END,
+        outbound_cleared = ?,
         outbound_move_to = COALESCE(?, outbound_move_to),
         outbound_attempts = CASE WHEN ? = 1 THEN 0 ELSE outbound_attempts END,
         outbound_snapshot = CASE WHEN ? = 1 THEN ? ELSE outbound_snapshot END
@@ -117,7 +120,7 @@ export function markEventUploaded(conn, eventId, { source, uid, objectUrl, calRe
       AND (? = 0 OR external_source = 'local')
   `).run(
     source, uid, objectUrl, calRefId, ...(forCaldav ? [accountId] : []),
-    adopted ? 1 : 0, moveTo, adopted || moveTo ? 1 : 0,
+    adopted ? 1 : 0, cleared, moveTo, adopted || moveTo ? 1 : 0,
     snapshot !== undefined ? 1 : 0, snapshot ?? null, eventId, onlyIfLocal ? 1 : 0
   ).changes > 0;
 }
@@ -213,7 +216,7 @@ export function bookEventUpload(conn, sent, { source, uid, objectUrl, calRefId, 
   // Upload, und der naechste Push schreibt ihn ohnehin neu.
   const mirrored = markEventUploaded(conn, sent.id, {
     source, uid, objectUrl, calRefId, adopted: adopted || edited, onlyIfLocal: true, accountId,
-    moveTo: wanted.moveTo, snapshot: adopted ? null : (snapshot ?? null),
+    moveTo: wanted.moveTo, cleared: adopted ? ALL_CLEARED : clearedFields(sent, now), snapshot: adopted ? null : (snapshot ?? null),
   });
   if (!mirrored) return 'unchanged';
   keepOwnUpload(conn, { source, calendarUrl, uid });
@@ -314,7 +317,7 @@ export function adoptOwnEventUpload(conn, { source, uid, objectUrl, calendarUrl,
   if (!isWaitingHere(eventId)) return false;
 
   const adopted = markEventUploaded(conn, eventId, {
-    source, uid, objectUrl, calRefId, adopted: true, onlyIfLocal: true, accountId,
+    source, uid, objectUrl, calRefId, adopted: true, cleared: ALL_CLEARED, onlyIfLocal: true, accountId,
   });
   if (adopted) {
     keepOwnUpload(conn, { source, calendarUrl, uid });

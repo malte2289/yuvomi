@@ -35,7 +35,7 @@ let remindersSyncReads = 0;
 // The same for the VTODO outbound under server/services/caldav-todo-outbound/
 // (group 9). Only the route wrappers in queue.js read it, one call each.
 let todoOutboundReads = 0;
-// The same for the event outbound to a CalDAV server (caldav-outbound.js), the
+// The same for the event outbound to a CalDAV server (calendar-sync/), the
 // upload notes (caldav-upload-attempts.js), the iCloud connection
 // (apple-calendar.js) and the calendar rows they share (external-calendars.js),
 // group 10: none of them reads a connection of its own.
@@ -428,7 +428,7 @@ const APPLE_KEYS = "('apple_caldav_url', 'apple_username', 'apple_app_password')
 /**
  * The iCloud connection with one calendar, one object on the server and one
  * local event waiting for its upload there; and one queued change of an
- * event that already lives there, so the outbound (caldav-outbound.js) runs.
+ * event that already lives there, so the outbound (calendar-sync/) runs.
  * @param {import('node:test').TestContext} t
  * @param {any} [conn]
  */
@@ -480,7 +480,7 @@ function seedApple(t, conn = db) {
 
 test('an iCloud sync reads the connection once, and nothing of group 10 reads its own', async (t) => {
   // The run imports the remote event, sends the queued change through
-  // caldav-outbound.js, uploads the local event with its upload note and books
+  // calendar-sync/adapters/dav.ts, uploads the local event with its upload note and books
   // it, and records the outcome: all on the connection it read at its start.
   const { makeClient, uploads, updates } = seedApple(t);
   group10Reads = 0;

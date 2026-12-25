@@ -130,7 +130,7 @@ export function dropUploadAttempt(conn, id) {
  * @param {number}   [q.rowId]
  * @param {string}   [q.uid]
  */
-export function uploadAttemptsOf(conn, { source, accountId = null, kinds, rowId = null, uid = null }) {
+function uploadAttemptsOf(conn, { source, accountId = null, kinds, rowId = null, uid = null }) {
   const kindsList = sqlInList(kinds);
   return conn.prepare(`
     SELECT id, source, account_id, kind, row_id, collection_url, uid, object_url, created_at

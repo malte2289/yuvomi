@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { withTx } from '../../db/tx.ts';
 import { decodeHtmlEntities } from '../../utils/html-entities.js';
 import { assigneeFields, readAllDefaultAssignees } from '../default-assignees.js';
+import { forgetConnection } from '../calendar-sync/state.ts';
 import { countSourceEvents, deleteSourceEvents } from '../calendar-prune.js';
 import { readSyncOutcome } from '../sync-outcome.js';
 
@@ -148,7 +149,7 @@ function isCurrentRefreshToken(conn, token) {
  * endgültig: die Löschung oder Änderung fiele, und der Lauf meldete nie
  * "neu verbinden". Durchgereicht landet sie in withReauthGuard.
  */
-export function passOnRefusal(err) {
+function passOnRefusal(err) {
   if (isInvalidGrant(err) || err instanceof GoogleConnectionReplacedError) throw err;
 }
 
@@ -163,7 +164,7 @@ export function passOnRefusal(err) {
 // Statuszeile der neuen Verbindung.
 // --------------------------------------------------------
 
-export class GoogleConnectionReplacedError extends Error {
+class GoogleConnectionReplacedError extends Error {
   constructor() {
     super('Google connection was replaced while the run was in progress.');
     this.name = 'GoogleConnectionReplacedError';
@@ -186,9 +187,15 @@ const GUARDED_RESOURCES = new Set(['events', 'calendarList', 'colors']);
  * Das Token des Clients zieht der `tokens`-Listener bei einer Rotation mit; eine
  * Attrappe ohne Auth-Client (Suiten) gilt mit dem Token beim Start.
  * @param {Connection} conn
- * @returns {{ calendar: object, assertCurrent: () => void }}
+ *
+ * `request` umschliesst jede Anfrage (Zeitlimit des gemeinsamen Ablaufs). Ein
+ * abgelehntes Refresh-Token beendet den Lauf und zaehlt nicht als Fehler eines
+ * einzelnen Kalenders oder Termins (`endsRun`).
+ * @param {any} calendar
+ * @param {(call: () => Promise<any>) => Promise<any>} [request]
+ * @returns {{ calendar: any, assertCurrent: () => void }}
  */
-export function bindToConnection(conn, calendar) {
+export function bindToConnection(conn, calendar, request = (call) => call()) {
   const startToken = cfgGet(conn, 'google_refresh_token');
   // Gleichheit statt isCurrentRefreshToken: eine Attrappe, die ohne gespeichertes
   // Token startet (Suiten), bleibt bei "kein Token" gültig. Ein echter Client
@@ -206,9 +213,10 @@ export function bindToConnection(conn, calendar) {
         assertCurrent();
         let result;
         try {
-          result = await value.apply(target, args);
+          result = await request(() => value.apply(target, args));
         } catch (err) {
           assertCurrent();
+          if (isInvalidGrant(err)) /** @type {any} */ (err).endsRun = true;
           throw err;
         }
         assertCurrent();
@@ -504,6 +512,22 @@ export function recordFailedEvents(conn, calendarId, { seen, failed }) {
   });
 }
 
+/**
+ * Der nächste Lauf holt diesen Termin einzeln. Für einen, dessen Änderung aufgegeben
+ * wurde: solange sie wartete, überging das Lesen, was Google über ihn meldete, und
+ * Google meldet es nicht noch einmal. Mit 0 Versuchen zählt er nicht als gescheitert.
+ * @param {Connection} conn
+ * @param {string} calendarId
+ * @param {string} eventId
+ */
+export function readEventAgain(conn, calendarId, eventId) {
+  withTx(conn, () => {
+    const all = readFailedEvents(conn);
+    all[calendarId] = { [eventId]: 0, ...all[calendarId] };
+    writeFailedEvents(conn, all);
+  });
+}
+
 /** So viele gescheiterte Termine holt ein Lauf je Kalender höchstens einzeln nach. */
 const MAX_SINGLE_RETRIES = 20;
 
@@ -541,7 +565,7 @@ function forgetFailedEvents(conn, calendarIds) {
  * @param {Connection} conn
  */
 export function countFailedEvents(conn) {
-  return Object.values(readFailedEvents(conn)).reduce((sum, events) => sum + Object.keys(events).length, 0);
+  return Object.values(readFailedEvents(conn)).reduce((sum, events) => sum + Object.values(events).filter((attempts) => attempts > 0).length, 0);
 }
 
 /**
@@ -739,6 +763,8 @@ export async function handleCallback(conn, code) {
   if (tokens.expiry_date) cfgSet(conn, 'google_token_expiry', String(tokens.expiry_date));
   // Das neue Token gilt wieder: der Sync darf Google erneut ansprechen (#2019).
   cfgDel(conn, 'google_needs_reauth');
+  // Neu verbunden: die Wartezeit nach den Fehlern davor gilt nicht mehr.
+  forgetConnection(conn, 'google');
 
   log.info('OAuth successful - tokens saved.');
   if (reconnect) await dropUnreachableSelection(conn);
@@ -846,6 +872,7 @@ export function disconnect(conn, { deleteEvents = false } = {}) {
      // Der Fehlerstand gehoert zur Verbindung: bliebe er stehen, meldete die
      // Karte nach dem Trennen einen Ausfall, den es nicht mehr gibt (#820).
      'google_last_error', 'google_last_error_at', FAILED_EVENTS_KEY].forEach((key) => cfgDel(conn, key));
+    forgetConnection(conn, 'google');
     conn.prepare('DELETE FROM google_calendar_selection').run();
     // Offene Löschungen verfallen mit der Verbindung: ohne Token gibt es niemanden
     // mehr, bei dem gelöscht werden könnte (#593).

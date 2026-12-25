@@ -31,6 +31,44 @@ export function mirroredFieldsChanged(before, after) {
   return MIRRORED_FIELDS.some((f) => before?.[f] !== after[f]);
 }
 
+/** Felder, die leer sein können. Beim Anbieter leert sie nur, wer sie hier geleert hat. */
+const CLEARABLE_FIELDS = ['description', 'location', 'recurrence_rule'];
+
+/**
+ * Für einen Upload, dessen Antwort verloren ging: was hier seither geleert wurde,
+ * hat niemand vorgemerkt, also gilt jedes leere Feld als geleert.
+ */
+export const ALL_CLEARED = CLEARABLE_FIELDS.join(',');
+
+/**
+ * Welche Felder zwischen zwei Ständen einer Zeile geleert wurden, als Text für
+ * `calendar_events.outbound_cleared`. Ein leeres Feld allein sagt das nicht: es
+ * kann beim Anbieter inzwischen ausgefüllt sein.
+ *
+ * @param {Record<string, any>|null|undefined} before
+ * @param {Record<string, any>} after
+ * @param {string|null} [noted]  was schon vorgemerkt ist und noch nicht hinausging
+ * @returns {string|null}
+ */
+export function clearedFields(before, after, noted = null) {
+  const waiting = noted?.split(',') ?? [];
+  return CLEARABLE_FIELDS.filter((f) => !after[f] && (before?.[f] || waiting.includes(f))).join(',') || null;
+}
+
+/**
+ * Was von diesen Feldern hinausgeht, für jeden Anbieter gleich: der Wert, `null` für
+ * ein hier geleertes Feld, und kein Eintrag für eines, das bloß leer ist - dann bleibt
+ * stehen, was beim Anbieter steht. Die Adapter übersetzen nur noch die Namen.
+ *
+ * @param {Record<string, any>} event
+ * @param {string|null} [cleared]  die Vormerkung; sie gilt nur, solange die Zeile wartet
+ * @returns {{ description?: string|null, location?: string|null, recurrence_rule?: string|null }}
+ */
+export function outgoingFields(event, cleared = event.outbound_dirty ? event.outbound_cleared : null) {
+  const emptied = cleared?.split(',') ?? [];
+  return Object.fromEntries(CLEARABLE_FIELDS.filter((f) => event[f] || emptied.includes(f)).map((f) => [f, event[f] || null]));
+}
+
 /** Der HTTP-Status eines Provider-Fehlers, gleich aus welchem Client er kommt. */
 export function outboundErrorStatus(err) {
   return err?.code ?? err?.response?.status ?? err?.status;

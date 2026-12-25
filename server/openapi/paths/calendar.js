@@ -251,7 +251,7 @@ function calendarConnectedSourcePaths() {
     '/api/v1/calendar/apple/disconnect': { delete: op({ summary: 'Disconnect Apple Calendar', tag: 'Calendar', admin: true, stateChanging: true, params: [DELETE_EVENTS_PARAM], description: 'Answers 204 without a body (promised since v2.7.1); the number of deleted events comes from `DELETE /calendar/apple/mirrored-events`.', responses: answers({ 204: { description: 'Apple Calendar disconnected' } }) }) },
     '/api/v1/calendar/apple/mirrored-events': { delete: op({ summary: 'Delete locally mirrored Apple events', tag: 'Calendar', admin: true, stateChanging: true }) },
     '/api/v1/calendar/subscriptions': {
-      get: op({ summary: 'List ICS subscriptions', tag: 'Calendar' }),
+      get: op({ summary: 'List ICS subscriptions', tag: 'Calendar', description: '`last_error` is why the last sync of a feed failed, or `null`; like `url` it is left out for a caller with limited scopes.' }),
       post: op({ summary: 'Create ICS subscription', tag: 'Calendar', stateChanging: true, requestBody: jsonBody('#/components/schemas/IcsSubscriptionCreateInput'), responses: answers({ 201: { description: 'Subscription created' } }), description: DEFAULT_ASSIGNEES_INPUT + ' The subscription is created even when its first fetch fails: the answer is still `201`, with `syncError` (the error text for a named case, otherwise a fixed sentence), `syncReason` (the case, for example `calendar_ics_http_status`, or `null` when the app cannot name it) and, where a number matters, `syncParams` (#2566).' }),
     },
     '/api/v1/calendar/subscriptions/{id}': {
@@ -425,7 +425,7 @@ function calendarLocalCalendarPaths() {
 function calendarCaldavPaths() {
   return {
     '/api/v1/calendar/caldav/accounts': {
-      get: op({ summary: 'List CalDAV accounts', tag: 'Calendar', admin: true }),
+      get: op({ summary: 'List CalDAV accounts', tag: 'Calendar', admin: true, description: '`lastError` is what went wrong in the last sync of an account, or `null`, and `lastErrorAt` when.' }),
       post: op({ summary: 'Create CalDAV account', tag: 'Calendar', admin: true, stateChanging: true, requestBody: jsonBody('#/components/schemas/CaldavAccountCreateInput'), description: 'Response: { data: { accountId, calendars } }.', responses: answers({ ...OK, 409: apiError('An account with this URL and username is already connected (reason `caldav_account_exists`).'), 502: REMOTE_REFUSED }) }),
     },
     '/api/v1/calendar/caldav/accounts/{id}': {
@@ -456,7 +456,7 @@ function calendarCaldavPaths() {
       post: op({ summary: 'Run CalDAV event sync', tag: 'Calendar', admin: true, stateChanging: true }),
     },
     '/api/v1/calendar/caldav/status': {
-      get: op({ summary: 'Get CalDAV event sync status', tag: 'Calendar' }),
+      get: op({ summary: 'Get CalDAV event sync status', tag: 'Calendar', description: '`lastError` is what went wrong in the last sync of an account, or `null`, and `lastErrorAt` when; a caller without integration details does not get the text.' }),
     },
     '/api/v1/calendar/caldav/accounts/{id}/reminder-lists': {
       get: op({

@@ -41,6 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GET /api/v1/health/logs` with `before` and `limit`.
 
 ### Changed
+- **All external calendars sync the same way, and CalDAV and ICS now say when it fails.** Google,
+  CalDAV, iCloud, Outlook and subscribed feeds follow one set of rules. Settings shows the last
+  error of a CalDAV account and of an ICS subscription, as it did for the others, and also when changes
+  wait to be sent or were refused. A server that does not answer is given up on after a minute, or
+  after five while a whole CalDAV or iCloud calendar is read, and the other calendars are synced all
+  the same. After a failure the schedule waits longer each time, at most a day; "Sync now" always
+  tries at once. In the API, `GET /api/v1/calendar/caldav/status` carries `lastError` and
+  `GET /api/v1/calendar/subscriptions` carries `last_error`.
 - **A swiped row follows your finger, and a quick flick is enough** (#1804). The row moves with
   the finger up to the width of its action and only then resists. A short, fast flick triggers the
   action as well as a swipe past 80px does; flicking back, scrolling vertically or a second finger
@@ -48,6 +56,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs across the whole row before it closes. Undo is offered as before.
 
 ### Fixed
+- **A calendar sync no longer loses or duplicates events in several rare cases.** When the answer to
+  a newly created event was lost, Google and Outlook could get it twice. A field you cleared, such
+  as the place, stayed filled in Google and Outlook. With CalDAV and iCloud, changing an event in
+  Yuvomi removed a place, description or repeat that somebody had just added on another device. A
+  feed that answered with a login page or without any event deleted all its events; they now stay.
+  An event of a feed that could not be saved was not tried again until the feed changed. After Google
+  had refused a change for good, the event could stay different in Yuvomi; it now shows what Google has.
 - **An unreadable answer no longer overwrites the household's time zone or counts as saved** (#3591).
   When a proxy answered with its login page, taking over the time zone of the browser could replace
   the zone another admin had chosen, and Settings and the overview said "saved" although nothing had

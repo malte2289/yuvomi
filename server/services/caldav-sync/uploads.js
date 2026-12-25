@@ -5,18 +5,14 @@
 // --------------------------------------------------------
 
 import { createLogger } from '../../logger.js';
-import { upsertExternalCalendar } from '../external-calendars.js';
 import * as outbound from '../calendar-outbound/index.js';
 import { escapeICSText } from '../../utils/ics-format.js';
 import { eventDateTimeFields, rruleForDtstart } from '../../utils/ics-datetime.js';
 import { vtimezoneFor } from '../../utils/vtimezone.js';
-import { householdTimeZone } from '../../utils/timezone.js';
-import { createUploadGate, writableColumn, acceptsNewEntries } from '../../utils/caldav-client.js';
+import { writableColumn } from '../../utils/caldav-client.js';
 import { rruleLine } from '../recurrence.js';
 import { nearestIcalColorName } from '../../utils/ical-color.js';
-import { calendarDisplayName } from '../../utils/calendar-meta.js';
 import { outboundEvent, outboundRecurrenceRule } from '../outbound-dtstart.js';
-import { icsSnapshot } from '../outbound-echo.js';
 
 /** @typedef {ReturnType<typeof import('../../db.js').get>} Connection */
 
@@ -167,93 +163,4 @@ export function rememberCalendarWritability(conn, accountId, serverCalendars) {
     if (!cal?.url) continue;
     update.run(writableColumn(cal), accountId, cal.url);
   }
-}
-
-/**
- * Lädt die lokalen Termine hoch, die auf ihren Upload in dieses Konto warten
- * (`localUploadsOf`). EINE Schleife für den Sync-Lauf und den Sofortversuch
- * (#2565): vorher lief sie nur im Lauf, und ein neu angelegter Termin kam erst
- * mit dem nächsten Intervall an, obwohl die Doku den Versuch beim Speichern
- * zusagt. `serverCalendars` ist die Auflistung des Kontos, aus der Ziel und
- * Schreibrechte gelesen werden.
- * @returns {Promise<number>} hochgeladene und gebuchte Termine
- * @param {Connection} conn
- */
-export async function uploadWaitingEvents(conn, client, account, serverCalendars, { stop = null } = {}) {
-  const localEvents = localUploadsOf(conn, account.id);
-  if (!localEvents.length) return 0;
-
-  // Einmal je Lauf: die Zone, an der naive Zeiten haengen (#938).
-  const householdZone = householdTimeZone(conn);
-
-  let uploaded = 0;
-  const uploadGate = createUploadGate(stop);
-  const readOnlyWaiting = new Map();
-  for (const listed of localEvents) {
-    // Frisch lesen (#1862): die Liste stammt von vor der Schleife, und
-    // jeder Upload davor war ein await. Wer inzwischen bearbeitet wurde,
-    // geht mit dem Stand von jetzt hinauf; wer gelöscht wurde oder nicht
-    // mehr auf den Upload in dieses Konto wartet, gar nicht.
-    const [event] = localUploadsOf(conn, account.id, listed.id);
-    if (!event) continue;
-    try {
-      // Find target calendar
-      const targetCal = serverCalendars.find(sc => sc.url === event.target_caldav_calendar_url);
-
-      if (!targetCal) {
-        log.warn(`Target calendar ${event.target_caldav_calendar_url} not found, skipping event ${event.id}.`);
-        continue;
-      }
-
-      // Der Kalender hat in diesem Lauf schon abgelehnt: nicht für jeden
-      // wartenden Termin dieselbe Absage abholen.
-      if (uploadGate.isClosed(targetCal.url)) continue;
-
-      // Nimmt der Kalender laut seinen Rechten keine neuen Termine an
-      // (#1840), geht keine Anfrage hinaus: die Absage wäre sicher. Der
-      // Termin bleibt lokal und wartet, die Kontoeinstellungen nennen ihn.
-      if (!acceptsNewEntries(targetCal)) {
-        readOnlyWaiting.set(targetCal.url, (readOnlyWaiting.get(targetCal.url) || 0) + 1);
-        continue;
-      }
-
-      const uid     = outbound.eventUidFor(conn, event.id);
-      const icsData = buildCalDAVICS(conn, event, householdZone);
-
-      // Upload to CalDAV. Ein 412 auf den eigenen Namen ist der eigene
-      // frühere Upload und wird übernommen (uploadNewEvent).
-      const { objectUrl, adopted } = await outbound.uploadNewEvent(conn, client, targetCal, uid, icsData, {
-        source: 'caldav', eventId: event.id, accountId: account.id,
-      });
-
-      const calRefId  = upsertExternalCalendar(
-        conn, 'caldav', event.target_caldav_calendar_url,
-        calendarDisplayName(targetCal.displayName, event.target_caldav_calendar_url), null
-      );
-      // Gebucht wird gegen den Stand NACH dem await (bookEventUpload).
-      const booked = outbound.bookEventUpload(conn, event, {
-        source: 'caldav', uid, objectUrl, calRefId, adopted, accountId: account.id,
-        calendarUrl: event.target_caldav_calendar_url,
-        snapshot: icsSnapshot(event, icsData, uid, householdZone),
-      });
-      if (booked !== 'mirrored') continue;
-
-      uploaded++;
-    } catch (err) {
-      const calendarUrl = event.target_caldav_calendar_url;
-      if (!uploadGate.refused(calendarUrl, err)) {
-        log.error(`Failed to upload event ${event.id} to CalDAV:`, err.message);
-      }
-    }
-  }
-  for (const [calendarUrl, waiting] of readOnlyWaiting) {
-    log.warn(`Calendar ${calendarUrl} is read-only for this account; `
-      + `${waiting} event(s) stay local until it accepts new events or they get another calendar.`);
-  }
-  // EINE Zeile je Kalender, der in diesem Lauf abgelehnt hat.
-  uploadGate.report((calendarUrl, err, waiting) => log.error(
-    `Calendar ${calendarUrl} is not accepting uploads (${err.message}); `
-    + `${waiting} event(s) stay local and are tried again on the next run.`
-  ));
-  return uploaded;
 }

@@ -739,8 +739,8 @@ export async function applyDefaultAssigneesToExisting(
 // Standard-Person von A" - kann eine vom Sync gesetzte Zuweisung nicht von einer
 // HANDGESETZTEN unterscheiden, wenn beide dieselbe Person nennen. Genau das ist
 // der eigene Termin, den jemand Anna zuweist und in Annas eigenen Kalender
-// pusht: der Push stempelt `calendar_ref_id` darauf (caldav-outbound.js,
-// caldav-sync.js, apple-calendar.js, google-calendar/outbound.js), und beim naechsten
+// pusht: der Push stempelt `calendar_ref_id` darauf (calendar-sync/adapters/dav.ts
+// und google.ts), und beim naechsten
 // Umzug sah der Helfer "Zuweisung == Standard-Person von A" und stellte die
 // Handarbeit auf die Person von B um. Gefragt wird deshalb dasselbe wie beim
 // Nachtragen (#1154), aus DERSELBEN Quelle: NOT_PUSHED_OUTBOUND.

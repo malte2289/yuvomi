@@ -240,7 +240,7 @@ deletions cannot be learned at all. Tracked as #1002.
 
   There is a second reason that has nothing to do with privacy. `location` is free text and a
   sync surface: it is written to and read from ICS and CalDAV (`ics-export.js`, `ics-parser.js`,
-  `caldav-sync.js`, `caldav-outbound.js` and `apple-calendar.js` under `server/services/`). A
+  `caldav-sync.js`, `calendar-sync/` and `apple-calendar.js` under `server/services/`). A
   resolved address that replaced what somebody typed would not stay local, it would travel to
   every calendar that mirrors the event - and the field holds "Zoom", "Kitchen" and "Room 3B" as
   often as it holds an address.

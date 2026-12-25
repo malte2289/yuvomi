@@ -43,6 +43,7 @@
  * Run:     npm run test:lint-baseline
  */
 
+import { F16_FIXTURES } from './lint-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -1153,43 +1154,6 @@ test('the HOUSEHOLD-ZONE fixture gives exactly its eight marked lines, its home 
 // every other line stays silent: the rule's home or exception, the near misses and the blind
 // spots its comment in scripts/generate-oxlint-overrides.mjs names. The header of each fixture
 // file says what it reports and what it leaves alone.
-/** @type {[string, string, string, number][]} directory, mark, tag, marked lines */
-const F16_FIXTURES = [
-  ['rrule-line', 'rrule', 'RRULE-LINE', 2],
-  ['case-reasons', 'reasons', 'CASE-REASONS', 3],
-  ['cal-color-home', 'color', 'CAL-COLOR-HOME', 2],
-  ['cal-name-trim', 'name', 'CAL-NAME-TRIM', 2],
-  ['caldav-client', 'client', 'CALDAV-CLIENT', 2],
-  ['caldav-wrap', 'wrap', 'CALDAV-WRAP', 1],
-  ['storage-redos', 'redos', 'STORAGE-REDOS', 2],
-  ['upload-limit', 'upload', 'UPLOAD-LIMIT', 5],
-  ['node-version', 'version', 'NODE-VERSION', 2],
-  ['session-userid', 'session', 'SESSION-USERID', 2],
-  ['driver-gate', 'driver', 'DRIVER-GATE', 4],
-  ['series-authored', 'series', 'SERIES-AUTHORED', 2],
-  ['sync-wiring', 'wiring', 'SYNC-WIRING', 1],
-  ['cal-selection', 'selection', 'CAL-SELECTION', 2],
-  ['note-name-limit', 'limit', 'NOTE-NAME-LIMIT', 4],
-  ['upload-content', 'content', 'UPLOAD-CONTENT', 2],
-  ['ssrf-bound', 'ssrf', 'SSRF-BOUND', 2],
-  ['health-scope', 'scope', 'HEALTH-SCOPE', 2],
-  ['member-order', 'order', 'MEMBER-ORDER', 3],
-  ['account-active', 'active', 'ACCOUNT-ACTIVE', 4],
-  ['booked-only', 'booked', 'BOOKED-ONLY', 2],
-  ['pending-literal', 'pending', 'PENDING-LITERAL', 2],
-  ['cal-color-gate', 'gate', 'CAL-COLOR-GATE', 2],
-  ['cal-color-own', 'own', 'CAL-COLOR-OWN', 3],
-  ['cal-color-read', 'read', 'CAL-COLOR-READ', 2],
-  // F16, package 5: the rules written as code in scripts/oxlint-rules/.
-  ['floating-job', 'job', 'FLOATING-JOB', 4],
-  ['task-status', 'status', 'TASK-STATUS', 3],
-  ['get-late-write', 'late', 'GET-LATE-WRITE', 3],
-  ['get-await', 'await', 'GET-AWAIT', 2],
-  ['people-list', 'people', 'PEOPLE-LIST', 2],
-  ['people-list-active', 'active', 'PEOPLE-LIST-ACTIVE', 2],
-  ['german-text', 'german', 'GERMAN-TEXT', 6],
-  ['cal-upload-flag', 'flag', 'CAL-UPLOAD-FLAG', 2],
-];
 for (const [dir, mark, tag, count] of F16_FIXTURES) {
   test(`the ${tag} fixture gives exactly its ${count} marked line(s), its home and the near misses stay silent (F16)`, () => {
     const { marked, found } = markedFixture(dir, mark, tag);

@@ -824,7 +824,8 @@
       "files": [
         "server/services/caldav-sync.js",
         "server/services/caldav-sync/**",
-        "server/services/apple-calendar.js"
+        "server/services/apple-calendar.js",
+        "server/services/calendar-sync/**"
       ],
       "rules": {
         "yv/cal-name-trim": [
@@ -846,7 +847,6 @@
     {
       "files": [
         "server/services/caldav-reminders-sync.js",
-        "server/services/caldav-outbound.js",
         "server/services/cardav-sync.js"
       ],
       "rules": {
@@ -1133,6 +1133,28 @@
       ],
       "rules": {
         "yv/sync-only": "off"
+      }
+    },
+    {
+      "files": [
+        "server/services/calendar-sync/*.ts"
+      ],
+      "rules": {
+        "yv/sync-provider": [
+          "error",
+          {
+            "selector": "Identifier[name=/google|caldav(?!_account_id)|icloud|apple|outlook|^ics$/i]",
+            "message": "SYNC-PROVIDER: the shared calendar sync knows no provider; let the adapter in server/services/calendar-sync/adapters/ say what differs."
+          },
+          {
+            "selector": "Literal[value=/google|caldav(?!_account_id)|icloud|apple|outlook|^ics$/i]:not(ImportDeclaration > Literal)",
+            "message": "SYNC-PROVIDER: the shared calendar sync knows no provider; let the adapter in server/services/calendar-sync/adapters/ say what differs."
+          },
+          {
+            "selector": "TemplateElement[value.raw=/google|caldav(?!_account_id)|icloud|apple|outlook|^ics$/i]",
+            "message": "SYNC-PROVIDER: the shared calendar sync knows no provider; let the adapter in server/services/calendar-sync/adapters/ say what differs."
+          }
+        ]
       }
     },
     {

@@ -174,7 +174,7 @@ export function googleReading({ allDay, startDt, endDt, tzid, rrule }) {
 }
 
 /** Die fuenf Felder eines VEVENT, wie ihn der CalDAV- und der iCloud-Abruf liest. */
-export function icsReading(ev) {
+function icsReading(ev) {
   if (!ev) return null;
   return { start: ev.dtstart, end: ev.dtend, allDay: ev.allDay, zone: ev.tzid ?? null, rule: ev.rrule };
 }

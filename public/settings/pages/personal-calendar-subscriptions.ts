@@ -44,6 +44,7 @@ type CalendarSubscription = {
   shared?: boolean | number;
   created_by?: number | null;
   last_sync?: string | null;
+  last_error?: string | null;
   default_assignee_user_ids?: Array<number | string> | null;
   default_assignee_user_id?: number | string | null;
 };
@@ -185,7 +186,7 @@ function subscriptionRow(container: HTMLElement, sub: CalendarSubscription, subs
       ><span class="settings-member__name">${sub.name}<span class="badge ${sub.shared ? 'badge--success' : 'badge--neutral'}" style="margin-left: var(--space-2)"
         >${sub.shared ? t('settings.ics.badges.shared') : t('settings.ics.badges.private')}</span></span
       ><span class="settings-member__meta">${synced ? `${t('settings.ics.status.lastSync')} ${synced}` : t('settings.ics.status.never')}</span
-    ></div
+      >${sub.last_error ? html`<span class="settings-member__meta">${t('settings.syncErrorDetail', { error: sub.last_error })}</span>` : nothing}</div
     >${isOwner ? subscriptionActions(container, sub, subs, user) : nothing
   }</li>`;
 }

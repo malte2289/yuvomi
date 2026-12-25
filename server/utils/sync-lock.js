@@ -90,7 +90,8 @@ async function drain(lock) {
  *
  * Getrennte Vormerkung je `kind`, weil die Ergebnisse verschieden sind: der
  * Aufrufer eines Syncs (der Knopf "Jetzt synchronisieren") bekäme sonst das
- * Ergebnis eines Sofortversuchs.
+ * Ergebnis eines Sofortversuchs. Aus demselben Grund hat der Zeitplan beim
+ * Kalender eine eigene Art: nach Fehlern lässt er Verbindungen aus, der Knopf nicht.
  *
  * Der Fehler eines Laufs geht an alle seine Wartenden und gibt den Schlüssel
  * frei; ein gescheiterter Durchgang darf den Provider nicht dauerhaft sperren.
@@ -111,7 +112,7 @@ export function runSerialized(key, kind, run) {
  * also keine Verbindung, die ein Restore inzwischen ausgetauscht hat.
  *
  * @param {string}   key   Provider-Domäne
- * @param {string}   kind  Art des Durchgangs ('sync' | 'flush')
+ * @param {string}   kind  Art des Durchgangs ('sync' | 'scheduled' | 'flush')
  * @param {(db: ReturnType<typeof import('../db.js').get>) => any} run
  * @returns {Promise<*>} was `run` zurückgibt
  */
