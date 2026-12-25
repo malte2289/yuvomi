@@ -79,12 +79,15 @@ export class ObjectIndex extends Map<string, DavObject> {
   }
 }
 
-/** The household's fields for the VEVENT. A field that is `null` is removed there. */
+/** The household's fields for the VEVENT. A field that is `null` is removed there, one that is missing stays as it is. */
 export function icsFieldsForEvent(event: Row, householdZone: string | null = null): { fields: Row; tzid: string | null } {
   const when = eventDateTimeFields(outboundEvent(event as never, { householdZone } as never) as never, householdZone as never) as Row;
+  const { description, location, recurrence_rule: rule } = outbound.outgoingFields(event);
   const fields: Row = {
-    SUMMARY: event.title, DESCRIPTION: event.description || null, LOCATION: event.location || null,
-    RRULE: event.recurrence_rule ? rruleForDtstart(outboundRecurrenceRule(event as never) as never, when as never) : null,
+    SUMMARY: event.title,
+    ...(description !== undefined && { DESCRIPTION: description }),
+    ...(location !== undefined && { LOCATION: location }),
+    ...(rule !== undefined && { RRULE: rule && rruleForDtstart(outboundRecurrenceRule(event as never) as never, when as never) }),
     DTSTART: when.dtstart, DTEND: when.dtend,
   };
   // Only a colour that was removed here is removed there.

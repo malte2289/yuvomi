@@ -80,6 +80,12 @@ class FakeGoogle extends FaultyServer {
         this.put(calendarId, merged);
         return { data: merged };
       }),
+      move: (/** @type {any} */ { calendarId, eventId, destination }) => this.handle('update', destination, () => {
+        const item = this.#events(calendarId).get(eventId) ?? refuse(404);
+        this.put(destination, item);
+        this.put(calendarId, { id: eventId, status: 'cancelled' });
+        return { data: item };
+      }),
       delete: (/** @type {any} */ { calendarId, eventId }) => this.handle('remove', calendarId, () => {
         this.put(calendarId, { id: eventId, status: 'cancelled' });
         return { data: null };
@@ -245,7 +251,8 @@ export async function moveIn(db) {
     removeAll: (calendar) => { for (const file of server.dav.objectNames(calendar)) server.dav.removeObject(calendar, file); },
     events: (calendar) => server.dav.objectNames(calendar).map((/** @type {string} */ file) => {
       const { data } = server.dav.getObject(calendar, file);
-      return text({ title: /^SUMMARY:(.*)$/m.exec(data)?.[1]?.trim(), location: /^LOCATION:(.*)$/m.exec(data)?.[1]?.trim() });
+      const property = (/** @type {string} */ name) => new RegExp(`^${name}:(.*)$`, 'm').exec(data)?.[1]?.trim().replace(/\\([,;\\])/g, '$1');
+      return text({ title: property('SUMMARY'), location: property('LOCATION') });
     }),
   });
   /** @type {Record<string, Map<string, string[]>>} */

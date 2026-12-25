@@ -54,6 +54,7 @@ function rule(name, providers, check) {
 const ALL = ['Google', 'CalDAV', 'iCloud', 'Outlook', 'ICS feed'];
 const READING = ALL.filter((name) => name !== 'Outlook');
 const WRITING = ALL.filter((name) => name !== 'ICS feed');
+const BOTH_WAYS = READING.filter((name) => WRITING.includes(name));
 
 rule('events arrive, change and disappear', READING, async (p) => {
   p.put(p.calendars[0], 'a', 'Dentist'); p.put(p.calendars[0], 'b', 'Choir');
@@ -114,7 +115,7 @@ rule('an event that moved into an unread calendar is kept', ['CalDAV', 'iCloud']
   assert.deepEqual(titles(), ['Choir']);
 });
 
-rule('changes that cannot be sent do not stop the reading', ['Google', 'CalDAV', 'iCloud'], async (p) => {
+rule('changes that cannot be sent do not stop the reading', BOTH_WAYS, async (p) => {
   const id = home.create(p, p.calendars[0], 'Picnic');
   await sync(p);
   home.edit(id, { title: 'Picnic in the park' });
@@ -180,13 +181,23 @@ rule('a cleared field is cleared there too', WRITING, async (p) => {
   assert.equal(p.events(p.calendars[0])[0].location, null);
 });
 
-rule('a field filled in there survives an edit of another field here', ['Google'], async (p) => {
+rule('a field filled in there survives an edit of another field here', BOTH_WAYS, async (p) => {
   const id = home.create(p, p.calendars[0], 'Dentist');
   await sync(p);
   p.put(p.calendars[0], idThere(id), 'Dentist', 'Main Street 5');
   home.edit(id, { title: 'Dentist, later' });
   await sync(p);
   assert.deepEqual(p.events(p.calendars[0]), [{ title: 'Dentist, later', location: 'Main Street 5' }]);
+});
+
+rule('a field filled in there survives a move to another calendar', ['Google', 'CalDAV'], async (p) => {
+  const [from, to] = p.calendars;
+  const id = home.create(p, from, 'Dentist');
+  await sync(p);
+  p.put(from, idThere(id), 'Dentist', 'Main Street 5');
+  home.edit(id, p.target(to));
+  await sync(p); await sync(p);
+  assert.deepEqual([p.events(from), p.events(to)], [[], [{ title: 'Dentist', location: 'Main Street 5' }]]);
 });
 
 rule('a field cleared while its event is being sent is cleared there too', WRITING, async (p) => {
@@ -199,7 +210,23 @@ rule('a field cleared while its event is being sent is cleared there too', WRITI
   assert.equal(p.events(p.calendars[0])[0].location, null);
 });
 
-rule('what was cleared once is not cleared again with a later edit', ['Google'], async (p) => {
+rule('a field cleared while its event is being created is cleared there too', WRITING, async (p) => {
+  const id = home.create(p, p.calendars[0], 'Picnic', 'Park');
+  p.server.before = (on) => { if (on === 'create') { p.server.before = null; home.edit(id, { location: null }); } };
+  await sync(p); await sync(p);
+  assert.deepEqual(p.events(p.calendars[0]), [{ title: 'Picnic', location: null }]);
+});
+
+rule('a field cleared after the answer got lost is cleared there too', WRITING, async (p) => {
+  const id = home.create(p, p.calendars[0], 'Picnic', 'Park');
+  p.server.faults = [{ on: 'create', loseAnswer: true, once: true }];
+  await sync(p);
+  home.edit(id, { location: null });
+  await sync(p); await sync(p);
+  assert.deepEqual(p.events(p.calendars[0]), [{ title: 'Picnic', location: null }]);
+});
+
+rule('what was cleared once is not cleared again with a later edit', BOTH_WAYS, async (p) => {
   const id = home.create(p, p.calendars[0], 'Dentist', 'Main Street 5');
   await sync(p);
   home.edit(id, { location: null });

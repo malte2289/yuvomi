@@ -431,6 +431,21 @@ test('die Eigenfarbe geht als CSS3-Name hinaus, nicht als Hex', () => {
     'RFC 7986 §5.9 laesst fuer COLOR nur einen CSS3-Namen zu - ein Hex darf ein strenger Server verwerfen');
 });
 
+test('ein leeres Feld geht nur hinaus, wenn es hier geleert wurde', () => {
+  const event = {
+    title: 'Zahnarzt', description: '', location: null, recurrence_rule: null,
+    start_datetime: '2035-03-10T09:00', end_datetime: '2035-03-10T10:00',
+  };
+  const sent = (/** @type {object} */ marks) => {
+    const { fields } = icsFieldsForEvent({ ...event, ...marks });
+    return Object.fromEntries(['DESCRIPTION', 'LOCATION', 'RRULE'].filter((name) => name in fields).map((name) => [name, fields[name]]));
+  };
+  assert.deepEqual(sent({ outbound_dirty: 1, outbound_cleared: null }), {}, 'bloß leer: der Server behält, was er hat');
+  assert.deepEqual(sent({ outbound_dirty: 1, outbound_cleared: 'description,recurrence_rule' }), { DESCRIPTION: null, RRULE: null });
+  assert.deepEqual(sent({ outbound_dirty: 0, outbound_cleared: 'location' }), {}, 'eine Vormerkung, die nicht mehr wartet, gilt nicht');
+  assert.deepEqual(sent({ outbound_dirty: 1, outbound_cleared: 'location', location: 'Praxis' }), { LOCATION: 'Praxis' });
+});
+
 test('ein Termin, dessen Farbe nie gelernt wurde, gibt COLOR gar nicht erst mit', () => {
   // "Kein Feld" heisst fuer den Patcher "nicht anfassen". Ein null hiesse
   // "entfernen" - und das darf hier nicht stehen, weil eine nie gelernte Farbe

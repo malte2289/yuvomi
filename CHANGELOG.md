@@ -58,9 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **A calendar sync no longer loses or duplicates events in several rare cases.** When the answer to
   a newly created event was lost, Google and Outlook could get it twice. A field you cleared, such
-  as the place, stayed filled in Google and Outlook. A feed that answered with a login page or
-  without any event deleted all its events; they now stay. An event of a feed that could not be
-  saved was not tried again until the feed changed.
+  as the place, stayed filled in Google and Outlook. With CalDAV and iCloud, changing an event in
+  Yuvomi removed a place, description or repeat that somebody had just added on another device. A
+  feed that answered with a login page or without any event deleted all its events; they now stay.
+  An event of a feed that could not be saved was not tried again until the feed changed.
 - **An unreadable answer no longer overwrites the household's time zone or counts as saved** (#3591).
   When a proxy answered with its login page, taking over the time zone of the browser could replace
   the zone another admin had chosen, and Settings and the overview said "saved" although nothing had

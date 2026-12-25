@@ -105,7 +105,7 @@ function googlePlace(conn: Conn, { calRefId = null, calendarId = null }: Target)
       // Our own upload whose answer got lost. Booked as edited, so the next pass sends the current state.
       const upload = (uploads.all(calendarId) as Row[]).find((event) => googleEventId(conn, event) === id);
       if (!upload) return null;
-      bookUpload(conn, upload, { calendarId, calRefId, googleId: id, snapshot: null, edited: true });
+      bookUpload(conn, upload, { calendarId, calRefId, googleId: id, snapshot: null, edited: true, cleared: outbound.ALL_CLEARED });
       log.info(`Adopted the earlier upload of event ${upload.id}.`);
       return rowOf(id);
     },
@@ -287,8 +287,7 @@ export async function processPendingDeletions(conn: Conn, client: GoogleClient, 
 }
 
 /** The columns that can be emptied, as Google names them. */
-const CLEARED_AS: Record<string, string> = { description: 'description', location: 'location', recurrence_rule: 'recurrence' };
-const ALL_FIELDS = Object.keys(CLEARED_AS).join(',');
+const GOOGLE_NAMES: Record<string, string> = { description: 'description', location: 'location', recurrence_rule: 'recurrence' };
 
 /** An instance of a series has no rule of its own to clear. */
 const isInstanceId = (id: string): boolean => /_\d{8}(T\d{6}Z)?$/.test(id);
@@ -296,13 +295,11 @@ const isInstanceId = (id: string): boolean => /_\d{8}(T\d{6}Z)?$/.test(id);
 /**
  * A patch keeps what it does not name, so what was emptied here has to be cleared by
  * name, and a switch between all-day and timed has to clear the other form of the time.
- * A field that is merely empty is left out: somebody may have filled it in at Google.
  */
-function patchBody(body: Row, googleId: string, cleared: string | null): Row {
+function patchBody(body: Row, googleId: string, fields: Row): Row {
   const time = (value: Row): Row => (value.date ? { dateTime: null, timeZone: null, ...value } : { date: null, ...value });
-  const names = (cleared?.split(',') ?? []).map((column) => CLEARED_AS[column]!)
-    .filter((name) => !body[name] && !(name === 'recurrence' && isInstanceId(googleId)));
-  return { ...body, ...Object.fromEntries(names.map((name) => [name, null])), start: time(body.start), end: time(body.end) };
+  const emptied = Object.keys(fields).filter((column) => fields[column] === null && !(column === 'recurrence_rule' && isInstanceId(googleId)));
+  return { ...body, ...Object.fromEntries(emptied.map((column) => [GOOGLE_NAMES[column], null])), start: time(body.start), end: time(body.end) };
 }
 
 interface GoogleOpened extends Opened { eventId: string; meta: Row }
@@ -376,7 +373,7 @@ export async function processPendingUpdates(
     },
     async writeThere(event, { calendarId, eventId, meta }) {
       const { body, snapshot } = buildGoogleRequest(conn, event, colorMap, outboundTimeZone(conn, meta.timeZone));
-      await client.events.patch({ calendarId, eventId, requestBody: patchBody(body, eventId, event.outbound_cleared) });
+      await client.events.patch({ calendarId, eventId, requestBody: patchBody(body, eventId, outbound.outgoingFields(event)) });
       return snapshot;
     },
   }, stop);
@@ -433,7 +430,7 @@ function uploadLocalEvents(
         if (endsRun(err) || Number(outbound.outboundErrorStatus(err)) !== 409) throw err;
         // It is there from an attempt whose answer got lost, or was deleted and is wanted again.
         // No read has reported it since, so this row is all there is to know about it.
-        await client.events.patch({ calendarId, eventId: chosen, requestBody: { status: 'confirmed', ...patchBody(body, chosen, ALL_FIELDS) } });
+        await client.events.patch({ calendarId, eventId: chosen, requestBody: { status: 'confirmed', ...patchBody(body, chosen, outbound.outgoingFields(event, outbound.ALL_CLEARED)) } });
       }
       const now = outbound.reloadEvent(conn, event.id);
       const booked = bookUpload(conn, event, {
