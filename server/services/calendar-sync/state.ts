@@ -54,11 +54,15 @@ export function forgetConnection(conn: Conn, id: string): void {
   conn.prepare('DELETE FROM calendar_sync_refusals WHERE connection_id = ?').run(id);
 }
 
-/** An event the provider does not take. The title stays out of it: a status is not checked per event. */
+/**
+ * An event the provider does not take. The title stays out of it: a status is not checked
+ * per event. One that was deleted while its request was on the way is nobody's problem.
+ */
 export function recordRefusal(conn: Conn, id: string, { eventId = null, subject = `event:${eventId}`, err }: { eventId?: number | null; subject?: string; err: unknown }): void {
   conn.prepare(`
-    INSERT OR REPLACE INTO calendar_sync_refusals (connection_id, subject, event_id, error, refused_at) VALUES (?, ?, ?, ?, ?)
-  `).run(id, subject, eventId, shorten(err), new Date().toISOString());
+    INSERT OR REPLACE INTO calendar_sync_refusals (connection_id, subject, event_id, error, refused_at)
+    SELECT ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM calendar_events WHERE id = ?)
+  `).run(id, subject, eventId, shorten(err), new Date().toISOString(), eventId, eventId);
 }
 
 export function clearRefusals(conn: Conn, id: string, eventId: number): void {

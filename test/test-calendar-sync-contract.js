@@ -284,6 +284,16 @@ rule('a failed clean-up is shown and made up for', ['CalDAV', 'iCloud'], async (
   assert.equal(lastError(p), null);
 });
 
+rule('deleting an event while it is refused stops no other', WRITING, async (p) => {
+  const id = home.create(p, p.calendars[0], 'Refused');
+  home.create(p, p.calendars[0], 'Picnic');
+  p.server.faults = [{ on: 'create', status: 400, once: true }];
+  p.server.before = (on) => { if (on === 'create') { p.server.before = null; home.remove(id); } };
+  await sync(p);
+  assert.deepEqual(there(p), ['Picnic']);
+  assert.equal(lastError(p), null, 'nobody can do anything about an event that is gone');
+});
+
 rule('a silent server does not hang the run or the others', ALL, async (p) => {
   p.server.faults = [{ hang: true }];
   const others = home.providers.filter((other) => other !== p && other.reads);
