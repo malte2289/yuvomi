@@ -13,7 +13,6 @@ process.env.ICS_SUBSCRIPTION_ALLOW_PRIVATE_NETWORK = 'true';
 for (const key of ['MS_CLIENT_ID', 'MS_CLIENT_SECRET', 'MS_REDIRECT_URI']) process.env[key] = 'http://localhost/x';
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test, { after, beforeEach } from 'node:test';
 import { moveIn } from './calendar-sync-household.js';
 
@@ -239,13 +238,4 @@ test('a feed that answers without any event deletes nothing', async () => {
   p.removeAll(p.calendars[0]);
   await sync(p);
   assert.deepEqual(titles(), ['Dentist']);
-});
-
-test('the shared code asks for no provider', () => {
-  for (const file of ['types.ts', 'state.ts', 'store.ts', 'send.ts', 'run.ts']) {
-    const code = readFileSync(new URL(`../server/services/calendar-sync/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-    // caldav_account_id is a column, not a question about the provider.
-    const names = code.replaceAll('caldav_account_id', '').replace(/from '[^']*'/g, '').match(/google|caldav|icloud|apple|outlook|'ics'/gi);
-    assert.equal(names, null, `${file}: ${names}`);
-  }
 });

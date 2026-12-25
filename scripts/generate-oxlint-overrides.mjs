@@ -404,6 +404,17 @@ const COLOR_OWN_SELECTORS = [
   { selector: "LogicalExpression[operator='||'][left.property.name='color']:matches([right.name=/([Cc]olor|COLOR)$/], [right.property.name=/([Cc]olor|COLOR)$/]):not([right.name='fallbackColor'])", message: COLOR_OWN },
 ];
 const COLOR_OWN_FILES = ['server/services/caldav-sync.js', 'server/services/caldav-sync/**', 'server/services/apple-calendar.js', 'server/services/google-calendar.js', 'server/services/google-calendar/**', 'server/services/calendar-sync/**', 'server/services/ics-subscription.js'];
+// SYNC-PROVIDER: the shared calendar sync asks for no provider; what differs is told by the
+// adapter through the contract in types.ts. `caldav_account_id` is a column, an import path no
+// question. Blind: a provider named in a constant of another file.
+const SYNC_PROVIDER = 'SYNC-PROVIDER: the shared calendar sync knows no provider; let the adapter in server/services/calendar-sync/adapters/ say what differs.';
+const SYNC_PROVIDER_RE = '/google|caldav(?!_account_id)|icloud|apple|outlook|^ics$/i';
+const SYNC_PROVIDER_SELECTORS = [
+  { selector: `Identifier[name=${SYNC_PROVIDER_RE}]`, message: SYNC_PROVIDER },
+  { selector: `Literal[value=${SYNC_PROVIDER_RE}]:not(ImportDeclaration > Literal)`, message: SYNC_PROVIDER },
+  { selector: `TemplateElement[value.raw=${SYNC_PROVIDER_RE}]`, message: SYNC_PROVIDER },
+];
+const SYNC_PROVIDER_FILES = ['server/services/calendar-sync/*.ts'];
 // CAL-COLOR-READ (same suite): every cal_color a read path delivers reads both pots,
 // COALESCE(ec.color, isub.color): ICS subscriptions have no external_calendars row.
 const COLOR_READ = 'CAL-COLOR-READ: cal_color is COALESCE(ec.color, isub.color); subscription events have no external_calendars row and lose their colour otherwise.';
@@ -606,6 +617,7 @@ export const RULES = [
   { rule: 'case-reasons', tag: 'CASE-REASONS', on: ['server/openapi/paths/**'], selectors: CASE_REASONS_SELECTORS },
   { rule: 'cal-color-home', tag: 'CAL-COLOR-HOME', on: SERVER, selectors: CAL_COLOR_SELECTORS },
   { rule: 'cal-name-trim', tag: 'CAL-NAME-TRIM', on: CAL_NAME_FILES, selectors: CAL_NAME_SELECTORS },
+  { rule: 'sync-provider', tag: 'SYNC-PROVIDER', on: SYNC_PROVIDER_FILES, selectors: SYNC_PROVIDER_SELECTORS },
   { rule: 'caldav-client', tag: 'CALDAV-CLIENT', on: SERVER, selectors: CALDAV_CLIENT_SELECTORS },
   { rule: 'caldav-wrap', tag: 'CALDAV-WRAP', on: ['server/utils/caldav-client.js'], selectors: CALDAV_WRAP_SELECTORS },
   { rule: 'storage-redos', tag: 'STORAGE-REDOS', on: ['server/services/document-storage.js'], selectors: STORAGE_REDOS_SELECTORS },

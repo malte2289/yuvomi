@@ -1137,6 +1137,28 @@
     },
     {
       "files": [
+        "server/services/calendar-sync/*.ts"
+      ],
+      "rules": {
+        "yv/sync-provider": [
+          "error",
+          {
+            "selector": "Identifier[name=/google|caldav(?!_account_id)|icloud|apple|outlook|^ics$/i]",
+            "message": "SYNC-PROVIDER: the shared calendar sync knows no provider; let the adapter in server/services/calendar-sync/adapters/ say what differs."
+          },
+          {
+            "selector": "Literal[value=/google|caldav(?!_account_id)|icloud|apple|outlook|^ics$/i]:not(ImportDeclaration > Literal)",
+            "message": "SYNC-PROVIDER: the shared calendar sync knows no provider; let the adapter in server/services/calendar-sync/adapters/ say what differs."
+          },
+          {
+            "selector": "TemplateElement[value.raw=/google|caldav(?!_account_id)|icloud|apple|outlook|^ics$/i]",
+            "message": "SYNC-PROVIDER: the shared calendar sync knows no provider; let the adapter in server/services/calendar-sync/adapters/ say what differs."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "server/services/budget-slices.ts"
       ],
       "rules": {

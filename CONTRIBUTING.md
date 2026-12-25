@@ -235,7 +235,7 @@ upload limit and the Node versions from one source (`UPLOAD-LIMIT`, `NODE-VERSIO
 calendar (`BOOKED-ONLY`, `PENDING-LITERAL`, `HEALTH-SCOPE`, `CAL-COLOR-GATE`, `CAL-COLOR-OWN`,
 `CAL-COLOR-READ`, `SERIES-AUTHORED`, `CAL-SELECTION`), wiring (`SYNC-WIRING`, `UPLOAD-CONTENT`,
 `SSRF-BOUND`), a trailing-run regex in document storage (`STORAGE-REDOS`) and a trimmed calendar
-name (`CAL-NAME-TRIM`); `MEMBER-ORDER` (an ORDER BY display_name) and `ACCOUNT-ACTIVE`
+name (`CAL-NAME-TRIM`) and a shared calendar sync without provider names (`SYNC-PROVIDER`); `MEMBER-ORDER` (an ORDER BY display_name) and `ACCOUNT-ACTIVE`
 (deactivated_at) stand only as listed exceptions with their reason. The comment above each rule in
 `scripts/generate-oxlint-overrides.mjs` says what it keeps and what it does not see.
 The guards that need more than one node are rules written as code under `scripts/oxlint-rules/`

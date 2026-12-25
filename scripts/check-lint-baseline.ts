@@ -91,6 +91,7 @@ const HARD = new Set([
   'oxlint/no-restricted-syntax/CASE-REASONS',
   'oxlint/no-restricted-syntax/CAL-COLOR-HOME',
   'oxlint/no-restricted-syntax/CAL-NAME-TRIM',
+  'oxlint/no-restricted-syntax/SYNC-PROVIDER',
   'oxlint/no-restricted-syntax/CALDAV-CLIENT',
   'oxlint/no-restricted-syntax/CALDAV-WRAP',
   'oxlint/no-restricted-syntax/STORAGE-REDOS',
