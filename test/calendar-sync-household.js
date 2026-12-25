@@ -6,6 +6,7 @@
  *          memory. Every request passes `server.handle`, so a fault works the same at all.
  */
 import { createServer } from 'node:http';
+import { shiftDateKey, utcDateKey } from '../server/utils/timezone.js';
 import { startFakeDavServer } from './caldav-fake-server.js';
 
 /** @typedef {'list' | 'read' | 'create' | 'update' | 'remove'} Operation */
@@ -177,8 +178,11 @@ class FakeDav extends FaultyServer {
   };
 }
 
+// Four months ahead: inside every window a provider reads, whenever the test runs.
+const inFourMonths = shiftDateKey(utcDateKey(), 120);
+const icsDay = inFourMonths.replaceAll('-', '');
 const vevent = (/** @type {string} */ uid, /** @type {string} */ title, /** @type {string | null} */ location) => [
-  'BEGIN:VEVENT', `UID:${uid}`, 'DTSTAMP:20270101T000000Z', 'DTSTART:20270510T080000Z', 'DTEND:20270510T090000Z',
+  'BEGIN:VEVENT', `UID:${uid}`, 'DTSTAMP:20270101T000000Z', `DTSTART:${icsDay}T080000Z`, `DTEND:${icsDay}T090000Z`,
   `SUMMARY:${title}`, ...(location ? [`LOCATION:${location}`] : []), 'END:VEVENT'];
 const vcalendar = (/** @type {string[]} */ events) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//test//EN', ...events, 'END:VCALENDAR', ''].join('\r\n');
 
@@ -257,7 +261,7 @@ export async function moveIn(db) {
       name: 'Google', connection: 'google', reads: true, writes: true, server: servers.google, calendars: ['Family', 'Work'],
       sync: (options) => google.sync({ createCalendar: () => /** @type {any} */ (servers.google.client), ...options }),
       put: (calendar, id, title, location = null) => servers.google.put(calendar, {
-        id, summary: title, ...(location && { location }), start: { dateTime: '2027-05-10T08:00:00Z' }, end: { dateTime: '2027-05-10T09:00:00Z' },
+        id, summary: title, ...(location && { location }), start: { dateTime: `${inFourMonths}T08:00:00Z` }, end: { dateTime: `${inFourMonths}T09:00:00Z` },
       }),
       removeAll: (calendar) => { for (const id of contents(servers.google, calendar).keys()) servers.google.put(calendar, { id, status: 'cancelled' }); },
       events: (calendar) => [...contents(servers.google, calendar).values()].filter((item) => item.status !== 'cancelled')
@@ -300,7 +304,7 @@ export async function moveIn(db) {
     async close() { await Promise.all([servers.caldav.dav.close(), servers.icloud.dav.close(), servers.feeds.close()]); },
     /** Somebody uses Yuvomi. @returns {number} */
     create(/** @type {Provider} */ provider, /** @type {string} */ calendar, /** @type {string} */ title, /** @type {string | null} */ location = null) {
-      const row = { title, location, start_datetime: '2027-05-11T17:00', end_datetime: '2027-05-11T18:00', created_by: user, ...provider.target(calendar) };
+      const row = { title, location, start_datetime: `${inFourMonths}T17:00`, end_datetime: `${inFourMonths}T18:00`, created_by: user, ...provider.target(calendar) };
       const columns = Object.keys(row);
       return one(`INSERT INTO calendar_events (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')}) RETURNING id`, ...Object.values(row));
     },
