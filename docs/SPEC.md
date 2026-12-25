@@ -1619,8 +1619,9 @@ to `external_source = 'caldav'` rows of that calendar: local events and outbound
 to be uploaded are never touched, and an event moved between two calendars of the same account is kept
 rather than deleted and re-created. If a calendar returns no events at all while local events still
 reference it, the deletion step is skipped and a warning is logged, since an empty response is far
-more often a transient server or auth error than a genuinely emptied calendar. Calendars whose fetch
-fails are never pruned at all.
+more often a transient server or auth error than a genuinely emptied calendar. If the fetch of a
+calendar fails, the step is skipped for the whole account until a run has read every calendar: a
+missing event may have moved into the one that could not be read.
 
 The same deletion pass runs for the legacy single-account Apple sync (`external_source = 'apple'`);
 both providers share `server/services/calendar-prune.js`. Google needs no such pass: its sync-token
@@ -1695,9 +1696,10 @@ which is enabled implicitly when chosen.
 ### Calendar Sync Status
 Google, CalDAV accounts, iCloud, Outlook accounts and ICS subscriptions run through one flow in
 `server/services/calendar-sync/` (migration v301): `run.ts` orders a run, isolates calendars, limits
-every request to 60 seconds and records the outcome; `store.ts` writes events; `send.ts` works
-through deletions, changes and new events; `adapters/` translates per provider. A disconnect ends a
-running sync at its next request or pause.
+every request to 60 seconds (reading a whole CalDAV or iCloud calendar: five minutes) and records the
+outcome; `store.ts` writes events; `send.ts` works through deletions, changes and new events;
+`adapters/` translates per provider. A disconnect ends a running sync at its next request or pause.
+A calendar that cannot be read stops no other one.
 
 `calendar_sync_connections` holds one row per connection that had something to remember:
 

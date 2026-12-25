@@ -10,7 +10,6 @@
  */
 import { createLogger } from '../../logger.js';
 import { withLimit } from '../../utils/request-limit.ts';
-import { isNetworkFailure } from '../../utils/caldav-client.js';
 import { createRefusalStop } from '../calendar-outbound/index.js';
 import { isWaiting, recordRun, refusalSummary } from './state.ts';
 import { storeSteps } from './store.ts';
@@ -95,8 +94,6 @@ async function flow(run: Run, session: Session, stop: RefusalStop): Promise<{ re
     } catch (err) {
       if (endsRun(err) || (where && isDatabaseError(err))) throw err;
       run.problem(where, err as Error);
-      // A server that is not there will not be there for the next calendar either.
-      if (where && isNetworkFailure(err)) stop.trip(err);
       return false;
     }
   };
@@ -106,7 +103,6 @@ async function flow(run: Run, session: Session, stop: RefusalStop): Promise<{ re
   let reached = session.calendars.length === 0;
   let notSaved = 0;
   for (const calendar of session.calendars) {
-    if (stop.reason() && isNetworkFailure(stop.reason())) break;
     if (await part(calendar.name, async () => { notSaved += await readCalendar(run, calendar); })) reached = true;
   }
   await part(null, () => session.afterReading?.());

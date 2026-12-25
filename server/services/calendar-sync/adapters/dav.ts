@@ -288,6 +288,11 @@ export function davConnection(profile: DavProfile, { scheduled = false, now = Da
         })),
         afterReading() {
           for (const id of colors?.heal() ?? []) account.changed.add(id);
+          if (!account.complete) {
+            // What is missing here may have moved into the calendar that could not be read.
+            log.info(`[${id}] Not every calendar could be read, events that are missing are kept until the next run.`);
+            return;
+          }
           for (const calendar of account.read) {
             try {
               const count = pruneDeletedEvents(conn, {

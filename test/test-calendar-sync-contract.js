@@ -81,19 +81,46 @@ rule('local events are created, changed and deleted there', WRITING, async (p) =
 // ---- Nothing gets lost ----
 
 rule('one bad calendar stops no other', ALL, async (p) => {
+  // Refused, silent and cut off: whatever is wrong with one says nothing about the next.
+  const troubles = [{ status: p.reads ? 500 : 403 }, ...(p.reads ? [{ hang: true }, { cutOff: true }] : [])];
   const [bad, good] = p.calendars;
-  if (p.reads) {
-    p.put(bad, 'a', 'Lost'); p.put(good, 'b', 'Found');
-    p.server.faults = [{ on: 'read', calendar: bad, status: 500 }];
-    await sync(p);
-    assert.deepEqual(titles(), ['Found']);
-  } else {
-    home.create(p, bad, 'Lost'); home.create(p, good, 'Found');
-    p.server.faults = [{ on: 'create', calendar: bad, status: 403 }];
-    await sync(p);
-    assert.deepEqual(there(p, good), ['Found']);
+  for (const [i, trouble] of troubles.entries()) {
+    p.server.faults = [{ on: p.reads ? 'read' : 'create', calendar: bad, ...trouble }];
+    if (p.reads) p.put(good, `b${i}`, `Found ${i}`); else home.create(p, good, `Found ${i}`);
+    if (p.reads) p.put(bad, `a${i}`, 'Lost'); else home.create(p, bad, 'Lost');
+    await sync(p, { limit: 200 });
+    if (p.reads) assert.ok(titles().includes(`Found ${i}`) && !titles().includes('Lost'), JSON.stringify([trouble, titles()]));
+    else assert.deepEqual(there(p, good), [`Found ${i}`]);
+    assert.ok(lastError(p));
   }
-  assert.ok(lastError(p));
+});
+
+rule('an event that moved into an unread calendar is kept', ['CalDAV', 'iCloud'], async (p) => {
+  const [from, to] = p.calendars;
+  p.put(from, 'a', 'Choir'); p.put(from, 'b', 'Dentist');
+  await sync(p);
+  const idOf = () => /** @type {any} */ (db.prepare("SELECT id FROM calendar_events WHERE external_calendar_id = 'b'").get())?.id;
+  const id = idOf();
+  assert.ok(id);
+  p.removeAll(from); p.put(from, 'a', 'Choir'); p.put(to, 'b', 'Dentist');
+  p.server.faults = [{ on: 'read', calendar: to, status: 500 }];
+  await sync(p);
+  assert.equal(idOf(), id, 'reminders and assignments hang on this row');
+  // Once everything could be read, what is gone there goes here too.
+  p.server.faults = [];
+  p.removeAll(to);
+  await sync(p);
+  assert.deepEqual(titles(), ['Choir']);
+});
+
+rule('changes that cannot be sent do not stop the reading', ['Google', 'CalDAV', 'iCloud'], async (p) => {
+  const id = home.create(p, p.calendars[0], 'Picnic');
+  await sync(p);
+  home.edit(id, { title: 'Picnic in the park' });
+  p.put(p.calendars[1], 'a', 'Dentist');
+  p.server.faults = [{ on: 'update', cutOff: true }];
+  await sync(p);
+  assert.ok(titles().includes('Dentist'));
 });
 
 rule('an event that could not be stored is fetched again', READING, async (p) => {

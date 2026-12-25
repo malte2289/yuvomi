@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { startFakeDavServer } from './caldav-fake-server.js';
 
 /** @typedef {'list' | 'read' | 'create' | 'update' | 'remove'} Operation */
-/** @typedef {{ on?: Operation, calendar?: string, status?: number, hang?: boolean, loseAnswer?: boolean, once?: boolean }} Fault */
+/** @typedef {{ on?: Operation, calendar?: string, status?: number, hang?: boolean, cutOff?: boolean, loseAnswer?: boolean, once?: boolean }} Fault */
 
 export class FaultyServer {
   /** @type {Fault[]} */
@@ -28,14 +28,16 @@ export class FaultyServer {
     const fault = this.faults.find((f) => (!f.on || f.on === on) && (!f.calendar || f.calendar === calendar));
     if (fault?.once) this.faults = this.faults.filter((f) => f !== fault);
     if (fault?.hang) return new Promise(() => {});
+    if (fault?.cutOff) throw connectionLost();
     if (fault?.status) throw httpError(fault.status);
     const result = await answer();
-    if (fault?.loseAnswer) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+    if (fault?.loseAnswer) throw connectionLost();
     return result;
   }
 }
 
 const httpError = (/** @type {number} */ code) => Object.assign(new Error(`HTTP ${code}`), { code, status: code });
+const connectionLost = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
 const refuse = (/** @type {number} */ code) => { throw httpError(code); };
 
 class FakeGoogle extends FaultyServer {
