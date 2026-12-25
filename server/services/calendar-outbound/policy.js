@@ -31,6 +31,24 @@ export function mirroredFieldsChanged(before, after) {
   return MIRRORED_FIELDS.some((f) => before?.[f] !== after[f]);
 }
 
+/** Felder, die ein Anbieter nur leert, wenn die Anfrage es ausdrücklich sagt. */
+const CLEARABLE_FIELDS = ['description', 'location', 'recurrence_rule'];
+
+/**
+ * Welche Felder zwischen zwei Ständen einer Zeile geleert wurden, als Text für
+ * `calendar_events.outbound_cleared`. Ein leeres Feld allein sagt das nicht: es
+ * kann beim Anbieter inzwischen ausgefüllt sein.
+ *
+ * @param {Record<string, any>|null|undefined} before
+ * @param {Record<string, any>} after
+ * @param {string|null} [noted]  was schon vorgemerkt ist und noch nicht hinausging
+ * @returns {string|null}
+ */
+export function clearedFields(before, after, noted = null) {
+  const waiting = noted?.split(',') ?? [];
+  return CLEARABLE_FIELDS.filter((f) => !after[f] && (before?.[f] || waiting.includes(f))).join(',') || null;
+}
+
 /** Der HTTP-Status eines Provider-Fehlers, gleich aus welchem Client er kommt. */
 export function outboundErrorStatus(err) {
   return err?.code ?? err?.response?.status ?? err?.status;

@@ -483,6 +483,9 @@ const CRITICAL_COLUMNS: { table: string; column: string; type: string; backfill?
   // naechste Abruf fuellt sie.
   { table: 'calendar_events', column: 'provider_status',
     type: "TEXT CHECK(provider_status IS NULL OR provider_status IN ('TENTATIVE', 'CONFIRMED', 'CANCELLED'))" },
+  // v302 adds the fields emptied in Yuvomi; without the column every edit of a
+  // mirrored event fails. No backfill: NULL means that nothing was emptied.
+  { table: 'calendar_events', column: 'outbound_cleared', type: 'TEXT' },
 ];
 
 /**

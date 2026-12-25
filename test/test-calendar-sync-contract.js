@@ -37,6 +37,7 @@ after(() => home.close());
 const sync = (/** @type {Provider} */ p, options = {}) => p.sync({ limit: 5000, ...options }).catch(() => {});
 const titles = () => db.prepare('SELECT title FROM calendar_events ORDER BY title').all().map((/** @type {any} */ row) => row.title);
 const there = (/** @type {Provider} */ p, calendar = p.calendars[0]) => p.events(calendar).map((event) => event.title).sort();
+const idThere = (/** @type {number} */ id) => /** @type {any} */ (db.prepare('SELECT external_calendar_id AS uid FROM calendar_events WHERE id = ?').get(id)).uid;
 const lastError = (/** @type {Provider} */ p) => connectionError(db, p.connection).lastError;
 
 /**
@@ -163,6 +164,36 @@ rule('a cleared field is cleared there too', WRITING, async (p) => {
   home.edit(id, { location: null });
   await sync(p);
   assert.equal(p.events(p.calendars[0])[0].location, null);
+});
+
+rule('a field filled in there survives an edit of another field here', ['Google'], async (p) => {
+  const id = home.create(p, p.calendars[0], 'Dentist');
+  await sync(p);
+  p.put(p.calendars[0], idThere(id), 'Dentist', 'Main Street 5');
+  home.edit(id, { title: 'Dentist, later' });
+  await sync(p);
+  assert.deepEqual(p.events(p.calendars[0]), [{ title: 'Dentist, later', location: 'Main Street 5' }]);
+});
+
+rule('a field cleared while its event is being sent is cleared there too', WRITING, async (p) => {
+  const id = home.create(p, p.calendars[0], 'Picnic', 'Park');
+  await sync(p);
+  home.edit(id, { title: 'Picnic in the park' });
+  p.server.before = (on) => { if (on === 'update') { p.server.before = null; home.edit(id, { location: null }); } };
+  await sync(p); await sync(p);
+  assert.deepEqual(there(p), ['Picnic in the park']);
+  assert.equal(p.events(p.calendars[0])[0].location, null);
+});
+
+rule('what was cleared once is not cleared again with a later edit', ['Google'], async (p) => {
+  const id = home.create(p, p.calendars[0], 'Dentist', 'Main Street 5');
+  await sync(p);
+  home.edit(id, { location: null });
+  await sync(p);
+  p.put(p.calendars[0], idThere(id), 'Dentist', 'Church Street 1');
+  home.edit(id, { title: 'Dentist, later' });
+  await sync(p);
+  assert.deepEqual(p.events(p.calendars[0]), [{ title: 'Dentist, later', location: 'Church Street 1' }]);
 });
 
 // ---- Problems show up, nothing hangs ----

@@ -74,7 +74,8 @@ class FakeGoogle extends FaultyServer {
       }),
       patch: (/** @type {any} */ { calendarId, eventId, requestBody }) => this.handle('update', calendarId, () => {
         const old = this.#events(calendarId).get(eventId) ?? refuse(404);
-        const merged = JSON.parse(JSON.stringify({ ...old, ...requestBody }), (_, value) => value ?? undefined);
+        // Over the wire, undefined is not sent and null clears.
+        const merged = JSON.parse(JSON.stringify({ ...old, ...JSON.parse(JSON.stringify(requestBody)) }), (_, value) => value ?? undefined);
         this.put(calendarId, merged);
         return { data: merged };
       }),

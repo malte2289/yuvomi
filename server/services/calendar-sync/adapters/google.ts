@@ -285,20 +285,23 @@ export async function processPendingDeletions(conn: Conn, client: GoogleClient, 
   return done;
 }
 
+/** The columns that can be emptied, as Google names them. */
+const CLEARED_AS: Record<string, string> = { description: 'description', location: 'location', recurrence_rule: 'recurrence' };
+const ALL_FIELDS = Object.keys(CLEARED_AS).join(',');
+
 /** An instance of a series has no rule of its own to clear. */
 const isInstanceId = (id: string): boolean => /_\d{8}(T\d{6}Z)?$/.test(id);
 
 /**
- * A patch keeps what it does not name, so an empty field has to be cleared by name,
- * and a switch between all-day and timed has to clear the other form of the time.
+ * A patch keeps what it does not name, so what was emptied here has to be cleared by
+ * name, and a switch between all-day and timed has to clear the other form of the time.
+ * A field that is merely empty is left out: somebody may have filled it in at Google.
  */
-function patchBody(body: Row, googleId: string): Row {
+function patchBody(body: Row, googleId: string, cleared: string | null): Row {
   const time = (value: Row): Row => (value.date ? { dateTime: null, timeZone: null, ...value } : { date: null, ...value });
-  return {
-    ...body, description: body.description ?? null, location: body.location ?? null,
-    ...(body.recurrence || isInstanceId(googleId) ? {} : { recurrence: null }),
-    start: time(body.start), end: time(body.end),
-  };
+  const names = (cleared?.split(',') ?? []).map((column) => CLEARED_AS[column]!)
+    .filter((name) => !body[name] && !(name === 'recurrence' && isInstanceId(googleId)));
+  return { ...body, ...Object.fromEntries(names.map((name) => [name, null])), start: time(body.start), end: time(body.end) };
 }
 
 interface GoogleOpened extends Opened { eventId: string; meta: Row }
@@ -372,7 +375,7 @@ export async function processPendingUpdates(
     },
     async writeThere(event, { calendarId, eventId, meta }) {
       const { body, snapshot } = buildGoogleRequest(conn, event, colorMap, outboundTimeZone(conn, meta.timeZone));
-      await client.events.patch({ calendarId, eventId, requestBody: patchBody(body, eventId) });
+      await client.events.patch({ calendarId, eventId, requestBody: patchBody(body, eventId, event.outbound_cleared) });
       return snapshot;
     },
   }, stop);
@@ -383,19 +386,20 @@ const waitingUploads = (conn: Conn, eventId: number | null = null): Row[] => con
   WHERE external_source = 'local' AND target_google_calendar_id IS NOT NULL AND (? IS NULL OR id = ?)
 `).all(eventId, eventId) as Row[];
 
-interface Uploaded { calendarId: string; calRefId: number; googleId: string; snapshot: string | null; edited: boolean }
+interface Uploaded { calendarId: string; calRefId: number; googleId: string; snapshot: string | null; edited: boolean; cleared?: string | null }
 
 /** False if the event stopped waiting for this calendar in the meantime. */
-function bookUpload(conn: Conn, event: Row, { calendarId, calRefId, googleId, snapshot, edited }: Uploaded): boolean {
+function bookUpload(conn: Conn, event: Row, { calendarId, calRefId, googleId, snapshot, edited, cleared = null }: Uploaded): boolean {
   return conn.prepare(`
     UPDATE calendar_events
     SET external_calendar_id = ?, external_source = 'google', local_calendar_id = NULL, calendar_ref_id = ?,
         color_modified = CASE WHEN color IS NOT NULL THEN 1 ELSE color_modified END,
         outbound_dirty = CASE WHEN ? = 1 THEN 1 ELSE outbound_dirty END,
+        outbound_cleared = ?,
         outbound_attempts = CASE WHEN ? = 1 THEN 0 ELSE outbound_attempts END,
         outbound_snapshot = ?
     WHERE id = ? AND external_source = 'local' AND target_google_calendar_id = ?
-  `).run(googleId, calRefId, edited ? 1 : 0, edited ? 1 : 0, snapshot, event.id, calendarId).changes > 0;
+  `).run(googleId, calRefId, edited ? 1 : 0, cleared, edited ? 1 : 0, snapshot, event.id, calendarId).changes > 0;
 }
 
 function uploadLocalEvents(
@@ -425,11 +429,13 @@ function uploadLocalEvents(
       } catch (err) {
         if (endsRun(err) || Number(outbound.outboundErrorStatus(err)) !== 409) throw err;
         // It is there from an attempt whose answer got lost, or was deleted and is wanted again.
-        await client.events.patch({ calendarId, eventId: chosen, requestBody: { status: 'confirmed', ...patchBody(body, chosen) } });
+        // No read has reported it since, so this row is all there is to know about it.
+        await client.events.patch({ calendarId, eventId: chosen, requestBody: { status: 'confirmed', ...patchBody(body, chosen, ALL_FIELDS) } });
       }
       const now = outbound.reloadEvent(conn, event.id);
       const booked = bookUpload(conn, event, {
         calendarId, calRefId: meta.refId, googleId, snapshot, edited: !!now && outbound.mirroredFieldsChanged(event, now),
+        cleared: now && outbound.clearedFields(event, now),
       });
       if (!booked) {
         outbound.queueDeletion(conn, { source: 'google', calendarExternalId: calendarId, eventExternalId: googleId });

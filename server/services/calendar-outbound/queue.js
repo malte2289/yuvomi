@@ -12,7 +12,7 @@
 import { createLogger } from '../../logger.js';
 import { isAccountWideRefusal } from '../../utils/caldav-client.js';
 import {
-  MAX_OUTBOUND_ATTEMPTS, OUTBOUND_SOURCES, mirroredFieldsChanged, outboundFailureAction, sameCalendarUrl,
+  MAX_OUTBOUND_ATTEMPTS, OUTBOUND_SOURCES, clearedFields, mirroredFieldsChanged, outboundFailureAction, sameCalendarUrl,
 } from './policy.js';
 
 /** @typedef {ReturnType<typeof import('../../db.js').get>} Connection */
@@ -457,23 +457,34 @@ export function handleDeletionError(conn, err, row, provider, { failureAction = 
 export function markInlineOutbound(database, event) {
   if (!event || !OUTBOUND_SOURCES.includes(event.external_source) || !event.external_calendar_id) return false;
   if (event.external_source === 'caldav' && event.caldav_account_id == null) return false;
-  database.prepare(
-    'UPDATE calendar_events SET outbound_dirty = 1, outbound_attempts = 0 WHERE id = ?'
-  ).run(event.id);
+  // `outbound_cleared` gilt nur, solange die Zeile wartet: was von einer
+  // früheren Vormerkung stehen blieb, gehört nicht zu dieser.
+  database.prepare(`
+    UPDATE calendar_events
+    SET outbound_dirty = 1, outbound_attempts = 0,
+        outbound_cleared = CASE WHEN outbound_dirty = 1 THEN outbound_cleared END
+    WHERE id = ?
+  `).run(event.id);
   return true;
 }
 
-/** @param {Connection} conn */
-export function markOutbound(conn, eventId, { dirty = false, moveTo = null, cancelMove = false } = {}) {
+/**
+ * @param {Connection} conn
+ * @param {number} eventId
+ * @param {{ dirty?: boolean, cleared?: string|null, moveTo?: string|null, cancelMove?: boolean }} [work]
+ *   `cleared`: die geleerten Felder (`clearedFields`), zusammen mit `dirty`
+ */
+export function markOutbound(conn, eventId, { dirty = false, cleared = null, moveTo = null, cancelMove = false } = {}) {
   if (!dirty && !moveTo && !cancelMove) return false;
   const row = conn.prepare(`
     UPDATE calendar_events
     SET outbound_dirty    = CASE WHEN ? THEN 1 ELSE outbound_dirty END,
+        outbound_cleared  = CASE WHEN ? THEN ? ELSE outbound_cleared END,
         outbound_move_to  = CASE WHEN ? THEN NULL ELSE COALESCE(?, outbound_move_to) END,
         outbound_attempts = 0
     WHERE id = ?
     RETURNING outbound_dirty, outbound_move_to
-  `).get(dirty ? 1 : 0, cancelMove ? 1 : 0, moveTo, eventId);
+  `).get(dirty ? 1 : 0, dirty ? 1 : 0, cleared, cancelMove ? 1 : 0, moveTo, eventId);
   return !!(row && (row.outbound_dirty || row.outbound_move_to));
 }
 
@@ -696,10 +707,10 @@ export function settleOutbound(conn, sent, handledMoveTo = null, requested = sen
   }
   conn.prepare(`
     UPDATE calendar_events
-    SET outbound_dirty = ?, outbound_move_to = ?, outbound_attempts = 0,
+    SET outbound_dirty = ?, outbound_cleared = ?, outbound_move_to = ?, outbound_attempts = 0,
         outbound_snapshot = CASE WHEN ? = 1 THEN ? ELSE outbound_snapshot END
     WHERE id = ?
-  `).run(edited ? 1 : 0, nextMove, withSnapshot ? 1 : 0, withSnapshot ? snapshot : null, sent.id);
+  `).run(edited ? 1 : 0, clearedFields(sent, now), nextMove, withSnapshot ? 1 : 0, withSnapshot ? snapshot : null, sent.id);
 }
 
 /** @param {Connection} conn */
@@ -852,7 +863,9 @@ export function markEventOutbound(conn, before, after) {
   }
 
   if (!dirty && !moveTo && !cancelMove) return false;
-  return markOutbound(conn, after.id, { dirty, moveTo, cancelMove });
+  const row = dirty ? reloadEvent(conn, after.id) : null;
+  const cleared = dirty ? clearedFields(before, after, row?.outbound_dirty ? row.outbound_cleared : null) : null;
+  return markOutbound(conn, after.id, { dirty, cleared, moveTo, cancelMove });
 }
 
 /**

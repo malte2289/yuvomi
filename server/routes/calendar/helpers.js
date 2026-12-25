@@ -493,6 +493,7 @@ export function serializeEvent(event, context = null) {
     seen_on_server,
     ...rest
   } = event;
+  delete rest.outbound_cleared;
   // DER ANHANG IST EIN DOKUMENT UND FOLGT DEM DOKUMENTENRECHT (#1358). Seit
   // er im Dokumente-Modul liegt, nannte der Termin dessen ID, Name und
   // Vorschau-URL jedem, der den Termin sieht - auch mit `documents: none`,
