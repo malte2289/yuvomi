@@ -61,7 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as the place, stayed filled in Google and Outlook. With CalDAV and iCloud, changing an event in
   Yuvomi removed a place, description or repeat that somebody had just added on another device. A
   feed that answered with a login page or without any event deleted all its events; they now stay.
-  An event of a feed that could not be saved was not tried again until the feed changed.
+  An event of a feed that could not be saved was not tried again until the feed changed. After Google
+  had refused a change for good, the event could stay different in Yuvomi; it now shows what Google has.
 - **An unreadable answer no longer overwrites the household's time zone or counts as saved** (#3591).
   When a proxy answered with its login page, taking over the time zone of the browser could replace
   the zone another admin had chosen, and Settings and the overview said "saved" although nothing had

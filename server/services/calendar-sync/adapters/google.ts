@@ -13,7 +13,7 @@ import * as outbound from '../../calendar-outbound/index.js';
 import {
   authorizedCalendar, bindToConnection, cfgSet, countFailedEvents, enabledCalendarIds, ensureAccessToken, fetchEventColorMap,
   getSyncToken, GOOGLE_COLOR, GoogleReauthRequiredError, isConnected, isReadonly, isWritableRole, loadCalendarMeta, logSuperseded,
-  MAX_EVENT_ATTEMPTS, metaFailure, needsReauth, recordFailedEvents, recordSyncToken, selectionWatch, unseenFailedEvents, withReauthGuard,
+  MAX_EVENT_ATTEMPTS, metaFailure, needsReauth, readEventAgain, recordFailedEvents, recordSyncToken, selectionWatch, unseenFailedEvents, withReauthGuard,
 } from '../../google-calendar/client.js';
 import { buildGoogleRequest, exdatesOf, inboundFields, originalStartDate, outboundTimeZone, recurrenceRuleOf } from '../../google-calendar/fields.js';
 import { calendarDefaultAssignees } from '../../sync-assignment.js';
@@ -239,7 +239,7 @@ async function readCalendar(conn: Conn, client: GoogleClient, run: Run, calendar
   };
 }
 
-/** Events given up on earlier are fetched one by one, so that they do not hold back the token. */
+/** Events that Google will not report by itself: not saved in earlier runs, or their change was given up. */
 async function retryFailed(conn: Conn, client: GoogleClient, calendarId: string, seen: Set<string>, wanted: () => boolean, target: Target): Promise<void> {
   for (const eventId of unseenFailedEvents(conn, calendarId, seen)) {
     let item: Row;
@@ -257,8 +257,8 @@ async function retryFailed(conn: Conn, client: GoogleClient, calendarId: string,
     }
     if (!wanted()) return;
     const failed = storeNow(googlePlace(conn, target), toIncoming([item], target)).failed;
-    recordFailedEvents(conn, calendarId, { seen: new Set([eventId]), failed: new Set(failed) });
-    if (!failed.length && isLiveSeries(item)) recordSyncToken(conn, calendarId, null);
+    const { recovered } = recordFailedEvents(conn, calendarId, { seen: new Set([eventId]), failed: new Set(failed) });
+    if (recovered.has(eventId) && isLiveSeries(item)) recordSyncToken(conn, calendarId, null);
   }
 }
 
@@ -346,6 +346,7 @@ export async function processPendingUpdates(
       const meta = await writable(calendarId, event, (now, role) => {
         log.warn(`Calendar ${calendarId} has no writable role (role=${role}), skipping outbound work for event ${now.id}.`);
         outbound.clearOutbound(conn, now.id);
+        readEventAgain(conn, calendarId, now.external_calendar_id);
         refuse(now.id, READ_ONLY);
       });
       return meta && { calendarId, eventId: event.external_calendar_id, meta };
@@ -371,6 +372,7 @@ export async function processPendingUpdates(
       `).run(meta.refId, eventId, to, event.id);
       return { opened: { calendarId: to, eventId, meta } };
     },
+    gaveUp: ({ calendarId, eventId }) => readEventAgain(conn, calendarId, eventId),
     async writeThere(event, { calendarId, eventId, meta }) {
       const { body, snapshot } = buildGoogleRequest(conn, event, colorMap, outboundTimeZone(conn, meta.timeZone));
       await client.events.patch({ calendarId, eventId, requestBody: patchBody(body, eventId, outbound.outgoingFields(event)) });

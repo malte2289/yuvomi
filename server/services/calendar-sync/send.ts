@@ -83,6 +83,8 @@ export interface UpdatePort<O extends Opened> {
   /** null: not in this run, or already settled by the port. */
   openEvent: (event: Row) => Promise<O | null>;
   moveThere?: (event: Row, opened: O, to: string) => Promise<Moved<O>>;
+  /** After a change was given up, for a provider that does not report again what was passed over meanwhile. */
+  gaveUp?(opened: O): void;
   /** @returns the snapshot that recognises the times when they come back */
   writeThere: (event: Row, opened: O) => Promise<string | null | undefined>;
 }
@@ -155,6 +157,7 @@ export async function sendUpdates<O extends Opened>(port: UpdatePort<O>, stop: R
     } catch (err) {
       if (endsRun(err)) throw err;
       fail(err as Error, 'update', event, opened.collection);
+      if (port.failureAction(err, event.outbound_attempts) === 'give-up') port.gaveUp?.(opened);
     }
   }
   return done;

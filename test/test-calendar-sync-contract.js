@@ -190,6 +190,32 @@ rule('a field filled in there survives an edit of another field here', BOTH_WAYS
   assert.deepEqual(p.events(p.calendars[0]), [{ title: 'Dentist, later', location: 'Main Street 5' }]);
 });
 
+for (const status of [400, 409]) {
+  rule(`after an edit refused with ${status} the event is as it is there`, BOTH_WAYS, async (p) => {
+    p.put(p.calendars[0], 'a', 'Dentist');
+    await sync(p);
+    p.put(p.calendars[0], 'a', 'Dentist', 'Main Street 5');
+    const row = () => /** @type {any} */ (db.prepare("SELECT id, title, location FROM calendar_events WHERE external_calendar_id = 'a'").get());
+    home.edit(row().id, { title: 'Dentist, later' });
+    p.server.faults = [{ on: 'update', status }];
+    for (let i = 0; i < 7; i++) await sync(p);
+    assert.deepEqual([row().title, row().location], ['Dentist', 'Main Street 5']);
+    assert.match(String(lastError(p)), /1 change\(s\) could not be sent/);
+    assert.doesNotMatch(String(lastError(p)), /could not be saved/);
+  });
+}
+
+rule('an event changed on both sides ends up the same on both', BOTH_WAYS, async (p) => {
+  p.put(p.calendars[0], 'a', 'Dentist');
+  await sync(p);
+  p.put(p.calendars[0], 'a', 'Dentist', 'Main Street 5');
+  home.edit(/** @type {any} */ (db.prepare("SELECT id FROM calendar_events WHERE external_calendar_id = 'a'").get()).id, { title: 'Dentist, later' });
+  await sync(p); await sync(p);
+  const both = [{ title: 'Dentist, later', location: 'Main Street 5' }];
+  assert.deepEqual(p.events(p.calendars[0]), both);
+  assert.deepEqual(db.prepare('SELECT title, location FROM calendar_events').all().map((/** @type {any} */ row) => ({ ...row })), both);
+});
+
 rule('a field filled in there survives a move to another calendar', ['Google', 'CalDAV'], async (p) => {
   const [from, to] = p.calendars;
   const id = home.create(p, from, 'Dentist');

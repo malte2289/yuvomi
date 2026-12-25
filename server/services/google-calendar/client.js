@@ -512,6 +512,22 @@ export function recordFailedEvents(conn, calendarId, { seen, failed }) {
   });
 }
 
+/**
+ * Der nächste Lauf holt diesen Termin einzeln. Für einen, dessen Änderung aufgegeben
+ * wurde: solange sie wartete, überging das Lesen, was Google über ihn meldete, und
+ * Google meldet es nicht noch einmal. Mit 0 Versuchen zählt er nicht als gescheitert.
+ * @param {Connection} conn
+ * @param {string} calendarId
+ * @param {string} eventId
+ */
+export function readEventAgain(conn, calendarId, eventId) {
+  withTx(conn, () => {
+    const all = readFailedEvents(conn);
+    all[calendarId] = { [eventId]: 0, ...all[calendarId] };
+    writeFailedEvents(conn, all);
+  });
+}
+
 /** So viele gescheiterte Termine holt ein Lauf je Kalender höchstens einzeln nach. */
 const MAX_SINGLE_RETRIES = 20;
 
@@ -549,7 +565,7 @@ function forgetFailedEvents(conn, calendarIds) {
  * @param {Connection} conn
  */
 export function countFailedEvents(conn) {
-  return Object.values(readFailedEvents(conn)).reduce((sum, events) => sum + Object.keys(events).length, 0);
+  return Object.values(readFailedEvents(conn)).reduce((sum, events) => sum + Object.values(events).filter((attempts) => attempts > 0).length, 0);
 }
 
 /**
