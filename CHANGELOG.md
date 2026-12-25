@@ -43,8 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **All external calendars sync the same way, and CalDAV and ICS now say when it fails.** Google,
   CalDAV, iCloud, Outlook and subscribed feeds follow one set of rules. Settings shows the last
-  error of a CalDAV account and of an ICS subscription, as it did for the others, and also when a
-  provider keeps refusing a change. A server that does not answer is given up on after a minute, or
+  error of a CalDAV account and of an ICS subscription, as it did for the others, and also when changes
+  wait to be sent or were refused. A server that does not answer is given up on after a minute, or
   after five while a whole CalDAV or iCloud calendar is read, and the other calendars are synced all
   the same. After a failure the schedule waits longer each time, at most a day; "Sync now" always
   tries at once. In the API, `GET /api/v1/calendar/caldav/status` carries `lastError` and

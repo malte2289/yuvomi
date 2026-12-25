@@ -418,6 +418,8 @@ function uploadLocalEvents(
       }
       const meta = await loadCalendarMeta(conn, client, calendarId, metaCache);
       if (meta && isWritableRole(meta.role ?? null)) return { calendarId, meta };
+      const refusal = meta ? null : metaFailure(metaCache, calendarId);
+      if (refusal && outbound.isGoogleAccountWideRefusal(refusal)) stop.trip(refusal);
       log.warn(`Target calendar ${calendarId} has no writable role (role=${meta?.role ?? null}), skipping event ${id}.`);
       return meta ? { refused: READ_ONLY } : null;
     },

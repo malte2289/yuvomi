@@ -110,6 +110,8 @@ export interface Run {
   /** Lets the app answer other requests, then checks. */
   letOthersRun: () => Promise<void>;
   problem(where: string | null, err: Error): void;
+  /** Changes stay here until the provider takes them: shown in the status, but the run did not fail. */
+  waits(err: unknown): void;
 }
 
 export interface Connection {

@@ -173,7 +173,6 @@ export function outlookConnection(conn: Conn, account: Row, counts: Counts, fetc
 
     function giveUpIfGeneral(err: Error, stop: RefusalStop): boolean {
       if (!concernsAccount(err)) return false;
-      if (!stop.blocks()) run.problem(null, err);
       stop.trip(err);
       return true;
     }

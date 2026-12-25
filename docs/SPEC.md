@@ -1711,6 +1711,10 @@ A calendar that cannot be read stops no other one.
 | failures | INTEGER | NOT NULL, DEFAULT 0 - runs in a row in which nothing worked |
 | next_attempt_at | INTEGER | NOT NULL, DEFAULT 0 - Unix ms; the schedule skips the connection until then: 30 minutes after the first failure, then twice as long each time, at most a day. "Sync now" does not wait |
 
+A change that a provider does not take for now (429, 5xx, a network error, at CalDAV and iCloud also
+401 and 403) stays queued without using up an attempt. The status then says "Changes are waiting to be
+sent" with the reason; the run itself counts as successful if reading worked.
+
 `calendar_sync_refusals` lists changes a provider refused for good, as "N change(s) could not be sent"
 in the status: `connection_id` and `subject` (PRIMARY KEY), `event_id` (nullable, FK → Calendar Events,
 CASCADE delete), `error`, `refused_at`. A row goes when the event gets through or is deleted, when the

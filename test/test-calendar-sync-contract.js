@@ -284,6 +284,33 @@ rule('a failed clean-up is shown and made up for', ['CalDAV', 'iCloud'], async (
   assert.equal(lastError(p), null);
 });
 
+rule('changes that wait are shown until they are sent', WRITING, async (p) => {
+  const dav = ['CalDAV', 'iCloud'].includes(p.name);
+  const statuses = p.name === 'Outlook' ? [429] : [429, 507, ...(dav ? [403] : [])];
+  for (const [i, status] of statuses.entries()) {
+    const [title, later] = [`Picnic ${i}`, `Picnic ${i} in the park`];
+    p.server.faults = [{ on: 'create', status }];
+    const id = home.create(p, p.calendars[0], title);
+    await p.sync({});
+    assert.match(String(lastError(p)), new RegExp(`waiting to be sent: .*${status}`));
+    p.server.faults = [];
+    await sync(p);
+    assert.ok(there(p).includes(title));
+    assert.equal(lastError(p), null);
+
+    p.server.faults = [{ on: 'update', status }];
+    home.edit(id, { title: later });
+    // Reading worked, so "Sync now" reports no failure; the status says what waits.
+    await p.sync({});
+    assert.match(String(lastError(p)), new RegExp(`waiting to be sent: .*${status}`));
+    assert.ok(titles().includes(later), 'what waits is not overwritten');
+    p.server.faults = [];
+    await sync(p);
+    assert.ok(there(p).includes(later));
+    assert.equal(lastError(p), null);
+  }
+});
+
 rule('deleting an event while it is refused stops no other', WRITING, async (p) => {
   const id = home.create(p, p.calendars[0], 'Refused');
   home.create(p, p.calendars[0], 'Picnic');

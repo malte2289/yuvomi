@@ -93,7 +93,9 @@ class FakeOutlook extends FaultyServer {
   next = 0;
 
   fetch = async (/** @type {string} */ url, /** @type {any} */ init) => {
-    const answer = (/** @type {any} */ value, status = 200) => new Response(value === null ? null : JSON.stringify(value), { status });
+    const answer = (/** @type {any} */ value, status = 200) => new Response(value === null ? null : JSON.stringify(value), {
+      status, headers: { 'retry-after': '0.01' }, // A 429 is tried once more after this many seconds.
+    });
     const handle = (/** @type {Operation} */ on, /** @type {string | null} */ calendar, /** @type {() => any} */ work) => this.handle(on, calendar, work).catch((err) => {
       if (err.status) return answer({ error: { message: err.message }, error_description: err.message }, err.status);
       throw err;

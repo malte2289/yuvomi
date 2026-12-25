@@ -194,7 +194,7 @@ async function readCalendar(profile: DavProfile, client: Row, account: Account, 
   };
 }
 
-async function uploadWaitingEvents(profile: DavProfile, client: Row, listed: Row[], stop: RefusalStop): Promise<number> {
+async function uploadWaitingEvents(profile: DavProfile, client: Row, listed: Row[], stop: RefusalStop, run: Run): Promise<number> {
   const { conn, source, accountId, log } = profile;
   const zone = householdTimeZone(conn) as string;
   const gate = createUploadGate(stop as never);
@@ -225,9 +225,10 @@ async function uploadWaitingEvents(profile: DavProfile, client: Row, listed: Row
       return closed;
     },
   });
-  gate.report((calendarUrl: string, err: Error, count: number) => log.error(
-    `Calendar ${calendarUrl} is not accepting uploads (${err.message}); ${count} event(s) stay local and are tried again on the next run.`,
-  ));
+  gate.report((calendarUrl: string, err: Error, count: number) => {
+    run.waits(err);
+    log.error(`Calendar ${calendarUrl} is not accepting uploads (${err.message}); ${count} event(s) stay local and are tried again on the next run.`);
+  });
   return uploaded;
 }
 
@@ -293,7 +294,7 @@ export function davConnection(profile: DavProfile): Connection {
           if (pushed) log.info(`${pushed} local change(s) pushed to the server.`);
         },
         async sendNew(stop) {
-          const uploaded = await uploadWaitingEvents(profile, client, listed, stop);
+          const uploaded = await uploadWaitingEvents(profile, client, listed, stop, run);
           account.seen += uploaded;
           removed += uploaded;
         },
@@ -328,7 +329,7 @@ export async function flushDav(profile: DavProfile, options: SyncOptions = {}): 
     }
     if (uploads && !stop.blocks()) {
       const listed: Row[] = await client.fetchCalendars();
-      if (listed?.length) await uploadWaitingEvents(profile, client, listed, stop);
+      if (listed?.length) await uploadWaitingEvents(profile, client, listed, stop, run);
     }
   } catch (err) {
     if (!endsRun(err)) log.warn(`Immediate outbound attempt failed for ${profile.name}: ${(err as Error).message}`);

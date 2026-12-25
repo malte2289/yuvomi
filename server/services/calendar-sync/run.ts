@@ -37,7 +37,7 @@ export const endsRun = (err: unknown): boolean => {
 /** Our own bookkeeping cannot be read. Storing events without it could bring deleted ones back. */
 const isDatabaseError = (err: unknown): boolean => /^(ERR_)?SQLITE/.test(String((err as { code?: unknown } | null)?.code ?? ''));
 
-export function createRun(connection: Pick<Connection, 'active'>, { limit }: SyncOptions = {}, problems: Problem[] = []): Run {
+export function createRun(connection: Pick<Connection, 'active'>, { limit }: SyncOptions = {}, problems: Problem[] = [], waiting: unknown[] = []): Run {
   const check = (): void => { if (!connection.active()) throw new DisconnectedError(); };
   return {
     check,
@@ -55,7 +55,14 @@ export function createRun(connection: Pick<Connection, 'active'>, { limit }: Syn
       log.warn(`[${(connection as Connection).id ?? 'flush'}] ${where ? `${where}: ` : ''}${err.message}`);
       problems.push({ where, err });
     },
+    waits(err) { waiting.push(err); },
   };
+}
+
+/** The stop signal of the sending loops. What trips it is the reason why changes wait. */
+function refusalStop(run: Run): RefusalStop {
+  const stop = createRefusalStop() as RefusalStop;
+  return { ...stop, trip(err, collectionUrl) { run.waits(err); stop.trip(err, collectionUrl); } };
 }
 
 /** The client with every request going through `run.request`. */
@@ -122,11 +129,14 @@ export async function syncConnection(conn: Conn, connection: Connection, options
     return { ran: false, reached: false, problems: [] };
   }
   const problems: Problem[] = [];
-  const run = createRun(connection, options, problems);
+  const waiting: unknown[] = [];
+  const run = createRun(connection, options, problems, waiting);
+  const textOf = (err: Problem['err']): string => err.shown ?? err.message;
   const record = (reached: boolean, { last, notSaved = 0 }: { last?: Error; notSaved?: number } = {}): void => {
     const texts = [
-      ...problems.map(({ where, err }) => (where && where !== connection.name ? `${where}: ` : '') + (err.shown ?? err.message)), last?.message,
-      notSaved && `${notSaved} event(s) from ${connection.name} could not be saved.`, refusalSummary(conn, id, now),
+      ...problems.map(({ where, err }) => (where && where !== connection.name ? `${where}: ` : '') + textOf(err)), last?.message,
+      notSaved && `${notSaved} event(s) from ${connection.name} could not be saved.`,
+      waiting.length > 0 && `Changes are waiting to be sent: ${textOf(waiting[0] as Error)}`, refusalSummary(conn, id, now),
     ];
     const error = texts.filter(Boolean).join(' ') || null;
     recordRun(conn, id, { error, reached, now });
@@ -137,7 +147,7 @@ export async function syncConnection(conn: Conn, connection: Connection, options
     const work = async () => {
       const session = await connection.openSession(run);
       if (!session) return { reached: problems.length === 0, notSaved: 0 };
-      const result = await flow(run, session, createRefusalStop() as RefusalStop);
+      const result = await flow(run, session, refusalStop(run));
       if (result.reached) session.finish?.(problems);
       return result;
     };
