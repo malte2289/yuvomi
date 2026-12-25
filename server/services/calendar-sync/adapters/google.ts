@@ -485,10 +485,12 @@ function googleConnection(conn: Conn, createCalendar: (conn: Conn) => GoogleClie
             if (removed) log.info(`${removed} pending deletion(s) applied at Google.`);
             const pushed = await processPendingUpdates(conn, client, colorMap, metaCache, { stop });
             if (pushed) log.info(`${pushed} local change(s) pushed to Google.`);
+            return removed + pushed;
           },
           async sendNew(stop) {
             const created = await uploadLocalEvents(conn, client, enabledCalendarIds(conn), colorMap, metaCache, stop);
             if (created) log.info(`${created} new event(s) sent to Google.`);
+            return created;
           },
         }),
         finish(problems) {

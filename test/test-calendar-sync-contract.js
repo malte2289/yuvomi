@@ -348,6 +348,37 @@ rule('the schedule waits longer after each failure, a person does not', ALL, asy
   assert.equal(lastError(p), null);
 });
 
+rule('a connection that only sends waits longer too', ['Outlook'], async (p) => {
+  const lastSync = () => /** @type {any} */ (db.prepare('SELECT last_sync FROM outlook_accounts').get()).last_sync;
+  /** A run a day later, so that no earlier wait is left, and one right after it. @returns how many requests each made */
+  let now = Date.now();
+  const twoRuns = async () => {
+    now += 24 * 60 * 60_000 + 1;
+    const counts = [p.server.requests.length];
+    for (const at of [now, now + 1]) { await sync(p, { scheduled: true, now: at }); counts.push(p.server.requests.length); }
+    return [counts[1] - counts[0], counts[2] - counts[1]];
+  };
+  // With a valid sign-in the first request is the one that sends.
+  db.prepare("UPDATE outlook_accounts SET token_expiry = '2999-01-01T00:00:00Z'").run();
+  home.create(p, p.calendars[0], 'Picnic');
+  for (const trouble of [{ status: 401 }, { status: 429 }, { status: 503 }, { cutOff: true }]) {
+    p.server.faults = [{ on: 'create', ...trouble }];
+    const [first, second] = await twoRuns();
+    assert.ok(first > 0);
+    assert.equal(second, 0, `no request while waiting after ${JSON.stringify(trouble)}`);
+    assert.ok(lastError(p));
+    assert.equal(lastSync(), null, 'nothing was synced');
+  }
+  // One event that is refused for good says nothing about the account.
+  p.server.faults = [{ on: 'create', status: 400 }];
+  assert.ok((await twoRuns()).every((count) => count > 0));
+  p.server.faults = [];
+  await sync(p);
+  assert.deepEqual(there(p), ['Picnic']);
+  assert.equal(lastError(p), null);
+  assert.ok(lastSync());
+});
+
 rule('a person does not get the wait of a scheduled run that stands in line', WRITING, async (p) => {
   p.server.faults = [{ status: 503 }];
   await sync(p);

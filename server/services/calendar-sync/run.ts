@@ -104,17 +104,20 @@ async function flow(run: Run, session: Session, stop: RefusalStop): Promise<{ re
       return false;
     }
   };
-  const sendChanges = () => part(null, () => session.sendChanges?.(stop));
+  let sent = 0;
+  const sendChanges = () => part(null, async () => { sent += await session.sendChanges?.(stop) ?? 0; });
 
   if (session.readsChanges) await sendChanges();
-  let reached = session.calendars.length === 0;
+  let reached = false;
   let notSaved = 0;
   for (const calendar of session.calendars) {
     if (await part(calendar.name, async () => { notSaved += await readCalendar(run, calendar); })) reached = true;
   }
   await part(null, () => session.afterReading?.());
   if (!session.readsChanges) await sendChanges();
-  if (!stop.blocks()) await part(null, () => session.sendNew?.(stop));
+  if (!stop.blocks()) await part(null, async () => { sent += await session.sendNew?.(stop) ?? 0; });
+  // Without a calendar to read, only sending shows whether the provider is there.
+  if (!session.calendars.length) reached = sent > 0 || !stop.blocks();
   return { reached, notSaved };
 }
 

@@ -93,8 +93,9 @@ export interface Session {
   calendars: SyncCalendar[];
   /** After all calendars were read, for example to remove what is gone. */
   afterReading?(): void;
-  sendChanges?(stop: RefusalStop): Promise<unknown>;
-  sendNew?(stop: RefusalStop): Promise<unknown>;
+  /** Both return how many got through. */
+  sendChanges?(stop: RefusalStop): Promise<number>;
+  sendNew?(stop: RefusalStop): Promise<number>;
   /** After a run in which at least a part worked. */
   finish?(problems: Problem[]): void;
 }

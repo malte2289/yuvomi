@@ -292,11 +292,13 @@ export function davConnection(profile: DavProfile): Connection {
           const pushed = await processPendingUpdates(conn, client, source, account.objects,
             new Map(calendars.map((calendar) => [calendar.url, calendar.server])), { accountId, fullRun: true, stop });
           if (pushed) log.info(`${pushed} local change(s) pushed to the server.`);
+          return outcome.sent + pushed;
         },
         async sendNew(stop) {
           const uploaded = await uploadWaitingEvents(profile, client, listed, stop, run);
           account.seen += uploaded;
           removed += uploaded;
+          return uploaded;
         },
         finish() {
           profile.finished({ seen: account.seen, changed: account.changed.size + removed, removed });

@@ -1713,7 +1713,9 @@ A calendar that cannot be read stops no other one.
 
 A change that a provider does not take for now (429, 5xx, a network error, at CalDAV and iCloud also
 401 and 403) stays queued without using up an attempt. The status then says "Changes are waiting to be
-sent" with the reason; the run itself counts as successful if reading worked.
+sent" with the reason; the run itself counts as successful if reading worked. Outlook has nothing to read:
+there a run counts as failed if sending was stopped and nothing got through, so the schedule waits longer
+and `last_sync` stays.
 
 `calendar_sync_refusals` lists changes a provider refused for good, as "N change(s) could not be sent"
 in the status: `connection_id` and `subject` (PRIMARY KEY), `event_id` (nullable, FK → Calendar Events,

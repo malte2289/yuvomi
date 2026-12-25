@@ -37,7 +37,7 @@ type Fetch = (url: string, init: Row) => Promise<Row>;
 const path = (id: string): string => `/me/events/${encodeURIComponent(id)}`;
 
 /** Refused as a whole: the next event would get the same answer. */
-const concernsAccount = (err: unknown): boolean => isNetworkFailure(err) || [401, 429].includes((err as { status?: number }).status ?? 0);
+const concernsAccount = (err: unknown): boolean => isNetworkFailure(err) || [401, 429, 503, 504].includes((err as { status?: number }).status ?? 0);
 
 /** The body counts towards the limit too. */
 const within = (request: Run['request'], fetchImpl: Fetch): Fetch => (url, init) => request(async () => {
@@ -151,17 +151,19 @@ export function outlookConnection(conn: Conn, account: Row, counts: Counts, fetc
     }
 
     /** Copies whose event was deleted, became private or has no target here any more. */
-    async function removeUnwanted(stop: RefusalStop): Promise<void> {
+    async function removeUnwanted(stop: RefusalStop): Promise<number> {
+      let removed = 0;
       const wanted = collectCandidates(conn, read.get(accountId) as Row) as Map<number, unknown>;
       const current = conn.prepare('SELECT * FROM outlook_event_links WHERE account_id = ?').all(accountId) as Row[];
       for (const row of current.filter(({ event_id: eventId }) => !wanted.has(eventId))) {
-        if (stop.blocks()) return;
+        if (stop.blocks()) break;
         try {
           const listing = listings.get(row.outlook_calendar_id);
           if (!listing || listing.changeKeys.has(row.outlook_event_id)) await removeCopy(row.outlook_event_id);
           conn.prepare('DELETE FROM outlook_event_links WHERE event_id = ? AND account_id = ?').run(row.event_id, accountId);
           clearRefusals(conn, id, row.event_id);
           counts.deleted++;
+          removed++;
         } catch (err) {
           if (endsRun(err)) throw err;
           log.error(`Failed to delete Outlook event for local event ${row.event_id}:`, (err as Error).message);
@@ -169,6 +171,7 @@ export function outlookConnection(conn: Conn, account: Row, counts: Counts, fetc
           giveUpIfGeneral(err as Error, stop);
         }
       }
+      return removed;
     }
 
     function giveUpIfGeneral(err: Error, stop: RefusalStop): boolean {
