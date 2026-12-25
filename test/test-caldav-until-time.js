@@ -31,6 +31,8 @@ process.env.DB_PATH = ':memory:';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+// Der Zustand des gemeinsamen Ablaufs, so wie ihn die echte Datenbank bekommt.
+import syncState from '../server/migrations/0301.ts';
 
 // Nach dem Setzen von DB_PATH: server/db.js verbindet BEIM IMPORT.
 const { sync } = await import('../server/services/caldav-sync.js');
@@ -65,7 +67,9 @@ function buildDb() {
       default_assignee_user_id INTEGER, UNIQUE(source, external_id)
     );
     CREATE TABLE external_calendar_assignees (calendar_id INTEGER NOT NULL, user_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (calendar_id, user_id));
+    ${syncState.up}
     CREATE TABLE calendar_events (
+      updated_at TEXT,
       -- Konto der Zeile (Migration 238, #1860)
       caldav_account_id INTEGER REFERENCES caldav_accounts(id) ON DELETE SET NULL,
       -- die Farb-Heilung (#1270) grenzt nach dem Alter der Zeile ab

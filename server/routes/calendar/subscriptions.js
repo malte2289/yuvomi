@@ -64,7 +64,7 @@ router.get('/subscriptions', validateRequest(), (req, res) => {
   // `calendar:read` - dort lag die Luecke schon vor diesem Ticket. Eine
   // Sitzung traegt `authScopes === null` und sieht die URL wie bisher, sonst
   // liesse sich ein Abo nicht mehr bearbeiten.
-  const data = req.authScopes == null ? subs : subs.map(({ url, ...rest }) => rest);
+  const data = req.authScopes == null ? subs : subs.map((/** @type {Record<string, any>} */ { url, ...rest }) => ({ ...rest, last_error: undefined }));
   res.json({ data });
 });
 

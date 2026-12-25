@@ -1,0 +1,251 @@
+/**
+ * Test: every calendar provider keeps the same rules
+ * Purpose: Google, CalDAV, iCloud, Outlook and subscribed feeds share one flow
+ *          (server/services/calendar-sync/). Each rule here runs against all providers it
+ *          applies to, through the `sync()` the schedule and the button call. What a single
+ *          provider does on top is in its own suite.
+ * Run: node --test test/test-calendar-sync-contract.js
+ */
+process.env.DB_PATH = ':memory:';
+process.env.SESSION_SECRET ??= 'test-secret';
+process.env.LOG_LEVEL ??= 'error';
+process.env.ICS_SUBSCRIPTION_ALLOW_PRIVATE_NETWORK = 'true';
+for (const key of ['MS_CLIENT_ID', 'MS_CLIENT_SECRET', 'MS_REDIRECT_URI']) process.env[key] = 'http://localhost/x';
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test, { after, beforeEach } from 'node:test';
+import { moveIn } from './calendar-sync-household.js';
+
+const { get } = await import('../server/db.js');
+const { connectionError, waitAfter } = await import('../server/services/calendar-sync/state.ts');
+
+/** @typedef {import('./calendar-sync-household.js').Provider} Provider */
+const db = get();
+/** @type {Awaited<ReturnType<typeof moveIn>>} */
+let home;
+
+beforeEach(async () => {
+  await home?.close();
+  for (const table of ['calendar_events', 'calendar_pending_deletions', 'external_calendars', 'caldav_calendar_selection', 'caldav_accounts',
+    'outlook_event_links', 'outlook_accounts', 'ics_subscriptions', 'google_calendar_selection', 'sync_config', 'users',
+    'calendar_sync_connections', 'calendar_sync_refusals']) db.prepare(`DELETE FROM ${table}`).run();
+  home = await moveIn(db);
+});
+after(() => home.close());
+
+/** Some services also throw what went wrong, for the button; the status is what counts here. */
+const sync = (/** @type {Provider} */ p, options = {}) => p.sync({ limit: 5000, ...options }).catch(() => {});
+const titles = () => db.prepare('SELECT title FROM calendar_events ORDER BY title').all().map((/** @type {any} */ row) => row.title);
+const there = (/** @type {Provider} */ p, calendar = p.calendars[0]) => p.events(calendar).map((event) => event.title).sort();
+const lastError = (/** @type {Provider} */ p) => connectionError(db, p.connection).lastError;
+
+/**
+ * One test per provider the rule applies to.
+ * @param {string} name
+ * @param {string[]} providers
+ * @param {(p: Provider) => Promise<void>} check
+ */
+function rule(name, providers, check) {
+  for (const provider of providers) {
+    test(`${name} - ${provider}`, () => check(/** @type {Provider} */ (home.providers.find((candidate) => candidate.name === provider))));
+  }
+}
+const ALL = ['Google', 'CalDAV', 'iCloud', 'Outlook', 'ICS feed'];
+const READING = ALL.filter((name) => name !== 'Outlook');
+const WRITING = ALL.filter((name) => name !== 'ICS feed');
+
+rule('events arrive, change and disappear', READING, async (p) => {
+  p.put(p.calendars[0], 'a', 'Dentist'); p.put(p.calendars[0], 'b', 'Choir');
+  await sync(p);
+  assert.deepEqual(titles(), ['Choir', 'Dentist']);
+  p.removeAll(p.calendars[0]); p.put(p.calendars[0], 'b', 'Choir, late');
+  await sync(p);
+  assert.deepEqual(titles(), ['Choir, late']);
+  assert.equal(lastError(p), null);
+});
+
+rule('local events are created, changed and deleted there', WRITING, async (p) => {
+  const id = home.create(p, p.calendars[0], 'Picnic');
+  await sync(p);
+  assert.deepEqual(there(p), ['Picnic']);
+  home.edit(id, { title: 'Picnic in the park' });
+  await sync(p);
+  assert.deepEqual(there(p), ['Picnic in the park']);
+  assert.deepEqual(titles(), ['Picnic in the park']);
+  home.remove(id);
+  await sync(p);
+  assert.deepEqual(there(p), []);
+  assert.deepEqual(titles(), []);
+});
+
+// ---- Nothing gets lost ----
+
+rule('one bad calendar stops no other', ALL, async (p) => {
+  const [bad, good] = p.calendars;
+  if (p.reads) {
+    p.put(bad, 'a', 'Lost'); p.put(good, 'b', 'Found');
+    p.server.faults = [{ on: 'read', calendar: bad, status: 500 }];
+    await sync(p);
+    assert.deepEqual(titles(), ['Found']);
+  } else {
+    home.create(p, bad, 'Lost'); home.create(p, good, 'Found');
+    p.server.faults = [{ on: 'create', calendar: bad, status: 403 }];
+    await sync(p);
+    assert.deepEqual(there(p, good), ['Found']);
+  }
+  assert.ok(lastError(p));
+});
+
+rule('an event that could not be stored is fetched again', READING, async (p) => {
+  db.exec("CREATE TRIGGER test_broken BEFORE INSERT ON calendar_events WHEN NEW.title = 'Dentist' BEGIN SELECT RAISE(ABORT, 'broken'); END");
+  try {
+    p.put(p.calendars[0], 'a', 'Dentist'); p.put(p.calendars[0], 'b', 'Choir');
+    await sync(p, { scheduled: true });
+    assert.deepEqual(titles(), ['Choir']);
+    assert.match(String(lastError(p)), /1 event\(s\) from .* could not be saved/);
+  } finally { db.exec('DROP TRIGGER test_broken'); }
+  await sync(p, { scheduled: true });
+  assert.deepEqual(titles(), ['Choir', 'Dentist']);
+  assert.equal(lastError(p), null);
+});
+
+rule('disconnecting stops the run', ALL, async (p) => {
+  p.put(p.calendars[0], 'a', 'Dentist');
+  if (p.writes) home.create(p, p.calendars[0], 'Private');
+  let gone = false;
+  p.server.before = () => { if (!gone) { gone = true; p.disconnect(); } };
+  await sync(p);
+  assert.ok(gone);
+  assert.ok(!there(p).includes('Private'));
+  assert.ok(!titles().includes('Dentist'));
+  assert.equal(lastError(p), null, 'no late error for a connection that is gone');
+});
+
+rule('a lost answer makes no duplicate', WRITING, async (p) => {
+  home.create(p, p.calendars[0], 'Picnic');
+  p.server.faults = [{ on: 'create', loseAnswer: true, once: true }];
+  for (let i = 0; i < 3; i++) await sync(p);
+  assert.deepEqual(there(p), ['Picnic']);
+  assert.deepEqual(titles(), ['Picnic']);
+});
+
+rule('a cleared field is cleared there too', WRITING, async (p) => {
+  const id = home.create(p, p.calendars[0], 'Picnic', 'Park');
+  await sync(p);
+  assert.equal(p.events(p.calendars[0])[0].location, 'Park');
+  home.edit(id, { location: null });
+  await sync(p);
+  assert.equal(p.events(p.calendars[0])[0].location, null);
+});
+
+// ---- Problems show up, nothing hangs ----
+
+rule('a failed run is shown until one works', ALL, async (p) => {
+  p.server.faults = [{ status: 403 }];
+  await sync(p);
+  assert.match(String(lastError(p)), /403/);
+  p.server.faults = [];
+  await sync(p);
+  assert.equal(lastError(p), null);
+});
+
+rule('a refused change is shown, and an edit tries again', WRITING, async (p) => {
+  const id = home.create(p, p.calendars[0], 'Picnic');
+  await sync(p);
+  home.edit(id, { title: 'Not allowed' });
+  p.server.faults = [{ on: 'update', status: 400 }];
+  // Some answers end the attempts at once, some after a few runs. What the provider has then counts again.
+  for (let i = 0; i < 6; i++) await sync(p);
+  assert.match(String(lastError(p)), /1 change\(s\) could not be sent: .*400/);
+  assert.ok(!String(lastError(p)).includes('Not allowed'), 'the status names no event');
+  p.server.faults = [];
+  home.edit(id, { title: 'Allowed' });
+  await sync(p);
+  assert.deepEqual(there(p), ['Allowed']);
+  assert.equal(lastError(p), null);
+});
+
+rule('a silent server does not hang the run or the others', ALL, async (p) => {
+  p.server.faults = [{ hang: true }];
+  const others = home.providers.filter((other) => other !== p && other.reads);
+  for (const other of others) other.put(other.calendars[0], other.connection, other.name);
+  await Promise.all(home.providers.map((each) => sync(each, { limit: each === p ? 200 : 5000 })));
+  assert.match(String(lastError(p)), /did not answer within/);
+  assert.deepEqual(titles(), others.map((other) => other.name).sort());
+});
+
+rule('the schedule waits longer after each failure, a person does not', ALL, async (p) => {
+  p.server.faults = [{ status: 503 }];
+  let now = Date.now();
+  for (let failures = 1; failures <= 8; failures++) {
+    await sync(p, { scheduled: true, now });
+    const asked = p.server.requests.length;
+    await sync(p, { scheduled: true, now: now + waitAfter(failures) - 1 });
+    assert.equal(p.server.requests.length, asked, `no request while waiting after ${failures} failure(s)`);
+    now += waitAfter(failures);
+  }
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((n) => waitAfter(n) / 60_000), [30, 60, 120, 240, 480, 960, 1440, 1440]);
+  p.server.faults = [];
+  const asked = p.server.requests.length;
+  await sync(p, { now });
+  assert.ok(p.server.requests.length > asked);
+  assert.equal(lastError(p), null);
+});
+
+// ---- Quiet and polite ----
+
+rule('a run without changes writes no event', ALL, async (p) => {
+  p.put(p.calendars[0], 'a', 'Dentist');
+  if (p.writes) home.create(p, p.calendars[0], 'Picnic');
+  await sync(p); await sync(p);
+  db.exec('CREATE TEMP TABLE test_writes (n); CREATE TEMP TRIGGER test_count AFTER UPDATE ON calendar_events BEGIN INSERT INTO test_writes VALUES (1); END');
+  try {
+    // Without these marks everything is read and compared again.
+    db.prepare('UPDATE ics_subscriptions SET etag = NULL, last_modified = NULL').run();
+    db.prepare('UPDATE google_calendar_selection SET sync_token = NULL').run();
+    await sync(p);
+    assert.equal(/** @type {any} */ (db.prepare('SELECT COUNT(*) AS n FROM test_writes').get()).n, 0);
+  } finally { db.exec('DROP TRIGGER test_count; DROP TABLE test_writes'); }
+});
+
+rule('the schedule fetches only changes', READING, async (p) => {
+  for (let i = 0; i < 20; i++) p.put(p.calendars[0], `e${i}`, `Event ${i}`);
+  await sync(p, { scheduled: true });
+  assert.equal(p.server.delivered, 20);
+  await sync(p, { scheduled: true });
+  assert.equal(p.server.delivered, 20);
+});
+
+rule('the app can answer during a run', ALL, async (p) => {
+  for (let i = 0; i < 500; i++) {
+    if (p.reads) p.put(p.calendars[0], `e${i}`, `Event ${i}`); else home.create(p, p.calendars[0], `Event ${i}`);
+  }
+  // Count how often something else gets a turn once events are stored or sent.
+  let turns = 0;
+  let busy = false;
+  const tick = () => { turns++; if (busy) setImmediate(tick); };
+  p.server.before = (on) => { if (!busy && on === (p.reads ? 'read' : 'create')) { busy = true; setImmediate(tick); } };
+  await sync(p);
+  busy = false;
+  assert.ok(turns >= 8, `${turns} turns`);
+});
+
+test('a feed that answers without any event deletes nothing', async () => {
+  const p = home.providers.find(({ name }) => name === 'ICS feed');
+  assert.ok(p);
+  p.put(p.calendars[0], 'a', 'Dentist');
+  await sync(p);
+  p.removeAll(p.calendars[0]);
+  await sync(p);
+  assert.deepEqual(titles(), ['Dentist']);
+});
+
+test('the shared code asks for no provider', () => {
+  for (const file of ['types.ts', 'state.ts', 'store.ts', 'send.ts', 'run.ts']) {
+    const code = readFileSync(new URL(`../server/services/calendar-sync/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    // caldav_account_id is a column, not a question about the provider.
+    const names = code.replaceAll('caldav_account_id', '').replace(/from '[^']*'/g, '').match(/google|caldav|icloud|apple|outlook|'ics'/gi);
+    assert.equal(names, null, `${file}: ${names}`);
+  }
+});

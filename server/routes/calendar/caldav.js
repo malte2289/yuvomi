@@ -224,7 +224,7 @@ router.get('/caldav/status', validateRequest(), (req, res) => {
     ? status
     : {
       ...status,
-      accounts: (status.accounts || []).map(({ caldavUrl, username, ...rest }) => rest),
+      accounts: (status.accounts || []).map((/** @type {Record<string, any>} */ { caldavUrl, username, ...rest }) => ({ ...rest, lastError: undefined })),
     };
   res.json({ data });
 });

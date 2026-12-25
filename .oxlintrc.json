@@ -824,7 +824,8 @@
       "files": [
         "server/services/caldav-sync.js",
         "server/services/caldav-sync/**",
-        "server/services/apple-calendar.js"
+        "server/services/apple-calendar.js",
+        "server/services/calendar-sync/**"
       ],
       "rules": {
         "yv/cal-name-trim": [
@@ -846,7 +847,6 @@
     {
       "files": [
         "server/services/caldav-reminders-sync.js",
-        "server/services/caldav-outbound.js",
         "server/services/cardav-sync.js"
       ],
       "rules": {

@@ -6,7 +6,7 @@
 
 import {
   legacyColorSnapshotKey, legacyColorChosenIds, legacyColorHealKey, legacyColorHealEnded,
-  legacyColorCutoff,
+  legacyColorCutoff, forgetLegacyColorSnapshot,
 } from '../legacy-color-snapshot.js';
 import { supportsComponent } from '../../utils/caldav-client.js';
 import { sqlLooksLikeOwnEventUid } from '../../utils/own-uid.js';
@@ -26,7 +26,7 @@ import { sqlLooksLikeOwnEventUid } from '../../utils/own-uid.js';
  * haeufigste Gruppe von #1270, pauschal ausnehmen darf man sie nicht.
  *
  * Sie ist aber auch der Weg fuer Zeilen, die NIE eingebrannt wurden - etwa ein
- * von `retireLegacyInstances()` (google-calendar/sync.js) abgeloestes
+ * von `retireLegacyInstances()` (calendar-sync/adapters/google.ts) abgeloestes
  * Google-Vorkommen mit user_modified = 1, altem created_at und bewusst
  * gewaehlter Farbe. Deshalb gilt fuer sie die engere Frage: ist ihre Farbe
  * genau die ihres EIGENEN Zielkalenders, also die, die damals eingebrannt
@@ -34,7 +34,7 @@ import { sqlLooksLikeOwnEventUid } from '../../utils/own-uid.js';
  * Das Ziel hat der Upload seit jeher stehen lassen; eine Zeile ohne Ziel ist
  * kein Kandidat (der Vergleich mit einem Ziel NULL findet keine Farbe).
  */
-export function uploadedRowRule(t) {
+function uploadedRowRule(t) {
   // Selbst hochgeladen: beide UID-Muster, aus der einen Quelle (own-uid.js).
   return `(NOT ${sqlLooksLikeOwnEventUid(`${t}external_calendar_id`)}
        OR (lower(${t}color) IN (
@@ -78,7 +78,7 @@ function calendarHome(url) {
  * Heilung entweder zu frueh enden oder nie. Eine feste Zeit endet sicher und
  * gibt jedem Termin, den ein Lauf in dieser Zeit sieht, seine Heilung.
  */
-export function legacyHealState(conn, accountId, { serverCalendars = [], cutoff = null, now = new Date() } = {}) {
+function legacyHealState(conn, accountId, { serverCalendars = [], cutoff = null, now = new Date() } = {}) {
   const key = legacyColorHealKey(accountId);
   const snapshotKey = legacyColorSnapshotKey(accountId);
   const value = conn.prepare('SELECT value FROM sync_config WHERE key = ?').get(key)?.value;
@@ -258,4 +258,52 @@ function legacyCalendarColors(conn, accountId, serverCalendars = []) {
     colors.add(String(row.color).toLowerCase());
   }
   return colors;
+}
+
+/**
+ * Die Heilung eingebrannter Farben (#1270) während eines Abrufs. `note` merkt
+ * eine Zeile vor, deren Objekt keine eigene Farbe trägt, `keep` übernimmt die
+ * Vormerkungen eines vollständig gelesenen Kalenders, `heal` schreibt sie nach
+ * dem letzten Kalender: trägt dieselbe UID irgendwo im Konto eine Farbe, bleibt
+ * die Zeile, wie sie ist.
+ *
+ * @param {import('../calendar-sync/types.ts').Conn} conn
+ * @param {number} accountId
+ * @param {any} serverCalendars
+ */
+export function legacyColorHealer(conn, accountId, serverCalendars) {
+  const cutoff = legacyColorCutoff(conn);
+  const state = legacyHealState(conn, accountId, { serverCalendars, cutoff });
+  if (!state) return null;
+  const colored = new Set();
+  let here = new Map();
+  const candidates = new Map();
+  // Jede Bedingung zum Zeitpunkt des Schreibens: seit dem Vormerken liegen Pausen.
+  const update = conn.prepare(`
+    UPDATE calendar_events SET color = NULL, color_modified = 0
+    WHERE id = ? AND color_modified = 1 AND user_modified = 1
+      AND outbound_dirty = 0 AND outbound_move_to IS NULL AND lower(color) = lower(?)
+      AND ${uploadedRowRule('calendar_events.')}
+      AND (? IS NULL OR datetime(created_at) <= datetime(?))
+  `);
+  return {
+    /** @param {import('../calendar-sync/types.ts').Incoming} event @param {import('../calendar-sync/types.ts').Row} row */
+    note(event, row) {
+      const color = String(row.color).toLowerCase();
+      if (event.raw.event.hasColor) colored.add(event.id);
+      else if (row.color_modified === 1 && row.color != null && state.colors.has(color) && state.snapshot.get(row.id) === color) {
+        here.set(row.id, { uid: event.id, color: row.color });
+      }
+    },
+    keep() {
+      for (const [id, candidate] of here) candidates.set(id, candidate);
+      here = new Map();
+    },
+    heal() {
+      const healed = [...candidates].filter(([id, { uid, color }]) =>
+        !colored.has(uid) && update.run(id, color, cutoff, cutoff).changes > 0).map(([id]) => id);
+      forgetLegacyColorSnapshot(conn, healed);
+      return healed;
+    },
+  };
 }

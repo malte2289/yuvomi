@@ -21,7 +21,10 @@ import { remindAtCompareKey } from '../utils/reminder-schedule.js';
 import { parseICS, createExpansionBudget, expandRRULE, IcsLimitError, MAX_ICS_ENTRIES, normalizeRecurrenceOverrides, providerStatusOf } from './ics-parser.js';
 import { isBlockedAddress, readPrivateNetworkOptIn, createGuardedLookup, BlockedAddressError } from '../utils/ssrf.js';
 import { safeRequest } from '../utils/http.js';
-import { followInboundStartChange } from './calendar-occurrence-overrides.js';
+import { limitSignal } from '../utils/request-limit.ts';
+import { icsConnection } from './calendar-sync/adapters/ics.ts';
+import { syncConnection } from './calendar-sync/run.ts';
+import { connectionError, connectionId, forgetConnection } from './calendar-sync/state.ts';
 import { storeImportedExceptions } from './imported-occurrence-key.js';
 import { isValidTimeZone } from '../utils/timezone.js';
 
@@ -127,7 +130,7 @@ async function fetchAndParse(urlRaw, etag, lastModified) {
   // createGuardedLookup validiert die Ziel-IP JEDER Verbindung — auch die von
   // Redirect-Zielen — zum Verbindungszeitpunkt (Anti-Rebinding). Bei aktivem Opt-in
   // für private Netze entfällt er bewusst (Default-DNS).
-  const reqOpts = { headers, signal: controller.signal };
+  const reqOpts = { headers, signal: AbortSignal.any([controller.signal, limitSignal() ?? controller.signal]) };
   if (!isPrivateNetworkAllowed()) reqOpts.lookup = createGuardedLookup();
   let res;
   try {
@@ -152,6 +155,8 @@ async function fetchAndParse(urlRaw, etag, lastModified) {
     events:          withinIcsLimits(() => parseICS(body, { maxEntries: MAX_ICS_ENTRIES })),
     newEtag:         res.headers.get('etag') || null,
     newLastModified: res.headers.get('last-modified') || null,
+    // Ob die Antwort überhaupt ein Kalender ist: ein leerer Feed hat keine Termine, eine HTML-Seite auch nicht.
+    calendar:        /BEGIN:VCALENDAR/i.test(body.slice(0, 4096)),
     notModified:     false,
   };
 }
@@ -164,236 +169,80 @@ function syncWindow() {
 }
 
 /**
- * @param {Connection} database
- * @param {object} sub - Zeile aus ics_subscriptions
- * @param {{ rethrowFetch?: boolean }} [opts] - wer auf das Ergebnis wartet (Anlegen,
- *   Aktualisieren-Knopf), bekommt den Abruffehler geworfen und kann ihn sagen
- *   (#2566). Der Scheduler laesst ihn weg: dort liest niemand, er steht im Log.
+ * Holt ein Abo und löst seine Serien im Zeitfenster auf; `null`, wenn der Feed unverändert ist.
+ * @param {Record<string, any>} sub
  */
-async function syncOne(database, sub, { rethrowFetch = false } = {}) {
+async function readFeed(sub) {
+  const { events, calendar, newEtag, newLastModified, notModified } = await fetchAndParse(sub.url, sub.etag, sub.last_modified).catch((err) => {
+    // Ein abgelehnter Verbindungsaufbau nennt Adresse und Port und wäre mit
+    // erlaubtem privatem Netz ein Port-Scanner. Im Status steht deshalb nur der Fall.
+    if (!String(err?.code).startsWith('calendar_ics_')) err.shown = 'The feed could not be fetched.';
+    throw err;
+  });
+  if (notModified) return null;
+  // Eine Anmelde- oder Fehlerseite mit Status 200 ist kein leerer Kalender.
+  if (!calendar) throw new Error('The answer is not a calendar.');
+
+  const { windowStart, windowEnd } = syncWindow();
+  const budget = createExpansionBudget();
+  const flat = [];
+  for (const ev of normalizeRecurrenceOverrides(events)) {
+    if (ev.rrule) flat.push(...withinIcsLimits(() => expandRRULE(ev, windowStart, windowEnd, budget)));
+    else if (ev.dtstart >= windowStart && ev.dtstart <= windowEnd) flat.push(ev);
+  }
+  return { events: flat, total: events.length, etag: newEtag, lastModified: newLastModified };
+}
+
+/**
+ * Gleicht ein Abo über den gemeinsamen Ablauf ab (calendar-sync/adapters/ics.ts).
+ * @param {import('./calendar-sync/types.ts').Conn} database
+ * @param {Record<string, any>} sub
+ * @param {{ rethrowFetch?: boolean } & import('./calendar-sync/types.ts').SyncOptions} [options]
+ */
+async function syncOne(database, sub, { rethrowFetch = false, ...options } = {}) {
   if (syncingNow.has(sub.id)) {
     log.info(`Subscription ${sub.id} is already syncing - skipped.`);
     return;
   }
   syncingNow.add(sub.id);
   try {
-    let result;
-    try { result = await fetchAndParse(sub.url, sub.etag, sub.last_modified); }
-    catch (err) {
-      log.warn(`Subscription ${sub.id} (${sub.name}): fetch failed - ${err.message}`);
-      if (rethrowFetch) throw err;
-      return;
-    }
-
-    if (result.notModified) {
-      database.prepare(`UPDATE ics_subscriptions SET last_sync = ? WHERE id = ?`)
-        .run(new Date().toISOString(), sub.id);
-      return;
-    }
-
-    const { events, newEtag, newLastModified } = result;
-    const { windowStart, windowEnd } = syncWindow();
-    const owner    = database.prepare('SELECT id FROM users ORDER BY id ASC LIMIT 1').get();
-    const createdBy = sub.created_by ?? owner?.id;
-    if (!createdBy) { log.warn('No user found.'); return; }
-
-    // RECURRENCE-ID-Overrides zusammenführen: der Master behält die RRULE (sonst
-    // überschreibt ein geändertes Einzel-Vorkommen die Serie), verschobene
-    // Instanzen bleiben als eigenständige Termine erhalten (#549).
-    const normalized = normalizeRecurrenceOverrides(events);
-    const flatEvents = [];
-    // Vor dem ersten Schreiben: ueber der Grenze bleibt der bisherige Stand stehen.
-    const budget = createExpansionBudget();
-    for (const ev of normalized) {
-      if (ev.rrule) {
-        flatEvents.push(...withinIcsLimits(() => expandRRULE(ev, windowStart, windowEnd, budget)));
-      } else if (ev.dtstart >= windowStart && ev.dtstart <= windowEnd) {
-        flatEvents.push(ev);
-      }
-    }
-
-    const seenUids = new Set(flatEvents.map((e) => e.uid));
-
-    // #459: Vor dem Upsert die bereits vorhandenen UIDs merken, damit die
-    // Standard-Zuweisung nur NEUE Termine trifft (nicht rückwirkend, kein
-    // Wiederkehren nach manuellem Entfernen).
-    const existingUids = new Set(
-      database.prepare('SELECT external_calendar_id FROM calendar_events WHERE subscription_id = ?')
-        .all(sub.id).map((r) => r.external_calendar_id)
-    );
-
-    // Bekannte UIDs werden nachgeschlagen statt blind eingefügt: ein INSERT mit
-    // ON CONFLICT reserviert bei AUTOINCREMENT auch dann eine neue Rowid und
-    // schreibt sqlite_sequence fort, wenn das DO UPDATE per WHERE unterdrückt
-    // wird. Ein unveränderter Lauf würde also weiterhin schreiben, nur für
-    // changes und total_changes() unsichtbar.
-    const findExisting = database.prepare(`
-      SELECT id, start_datetime FROM calendar_events
-      WHERE subscription_id = ? AND external_calendar_id = ?
-    `);
-
-    const insertEvent = database.prepare(`
-      INSERT INTO calendar_events
-        (title, description, start_datetime, end_datetime, all_day, location,
-         color, external_calendar_id, external_source, subscription_id, recurrence_rule, user_modified, created_by,
-         feed_original, provider_status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ics', ?, ?, 0, ?, ?, ?)
-    `);
-
-    // #2499: die Absage des Anbieters. Wie der Feed-Stand auch an lokal
-    // geaenderten Terminen: sie ist kein Nutzerfeld, und eine Wiederzusage
-    // (CONFIRMED oder kein STATUS) muss sie wieder aufheben.
-    const updateProviderStatus = database.prepare(`
-      UPDATE calendar_events SET provider_status = ?
-      WHERE id = ? AND provider_status IS NOT ?
-    `);
-
-    // D#2330: der Feed-Stand (Reset-Vorlage). Jeder Sync schreibt ihn, auch an
-    // lokal geänderte Termine (user_modified = 1), deren Felder updateEvent nicht
-    // anfasst. Der Vergleich hält unveränderte Läufe ohne Schreibvorgang.
-    const updateFeedOriginal = database.prepare(`
-      UPDATE calendar_events SET feed_original = ?
-      WHERE id = ? AND feed_original IS NOT ?
-    `);
-
-    // Der Wertvergleich hält Schreibvorgänge ab, die nichts ändern: liefert ein
-    // Server kein ETag, kommt bei jedem Lauf der komplette Kalender erneut an.
-    // IS NOT statt Ungleich wegen der NULL-Sicherheit. Verglichen wird genau
-    // über die Spalten, die auch gesetzt werden - recurrence_rule bleibt beim
-    // Update außen vor, wie zuvor beim ON CONFLICT, und darf deshalb auch den
-    // Vergleich nicht auslösen.
-    const updateEvent = database.prepare(`
-      UPDATE calendar_events
-      SET title = ?, description = ?, start_datetime = ?, end_datetime = ?,
-          all_day = ?, location = ?, color = ?
-      WHERE id = ? AND user_modified = 0
-        AND (   title          IS NOT ?
-             OR description    IS NOT ?
-             OR start_datetime IS NOT ?
-             OR end_datetime   IS NOT ?
-             OR all_day        IS NOT ?
-             OR location       IS NOT ?
-             OR color          IS NOT ?
-            )
-    `);
-
-    const deleteStale = database.prepare(`
-      DELETE FROM calendar_events
-      WHERE subscription_id = ?
-        AND external_calendar_id NOT IN (SELECT value FROM json_each(?))
-        AND user_modified = 0
-    `);
-
-    // Zählt, was den lokalen Stand wirklich verändert hat. Gesehen ist nicht
-    // geändert: ein Abo mit 200 Terminen liefert bei jedem Lauf 200 Events,
-    // im Regelfall aber keine einzige Änderung.
-    let changedEvents = 0;
-
-    withTx(database, () => {
-      for (const ev of flatEvents) {
-        try {
-          // NUR die Eigenfarbe des Termins (RFC 7986 COLOR); die Abo-Farbe ist
-          // geerbt und gehoert nicht in die Eigenfarb-Spalte (#891), sonst
-          // verdraengt sie dauerhaft die Farbe der zugewiesenen Person. Der
-          // Lesepfad liefert sie als cal_color aus ics_subscriptions nach.
-          const color    = ev.color ?? null;
-          const existing = findExisting.get(sub.id, ev.uid);
-          // Der Feed-Stand in genau der Form, die der Reset zurückschreibt.
-          const feedOriginal = JSON.stringify({
-            title:          ev.summary     ?? null,
-            description:    ev.description ?? null,
-            start_datetime: ev.dtstart     ?? null,
-            end_datetime:   ev.dtend       ?? null,
-            all_day:        ev.allDay ? 1 : 0,
-            location:       ev.location    ?? null,
-            color,
-          });
-          if (existing) {
-            // Dieselben Werte binden die SET-Liste und den Vergleich.
-            const values = [
-              ev.summary, ev.description, ev.dtstart, ev.dtend,
-              ev.allDay ? 1 : 0, ev.location, color,
-            ];
-            const updated = updateEvent.run(...values, existing.id, ...values).changes;
-            changedEvents += updated;
-            updateFeedOriginal.run(feedOriginal, existing.id, feedOriginal);
-            const providerStatus = providerStatusOf(ev);
-            changedEvents += updateProviderStatus.run(providerStatus, existing.id, providerStatus).changes;
-            // Im Feed verschoben (#1377): die Erinnerungen ziehen mit. Nur wenn
-            // das UPDATE griff - eine lokal bearbeitete Zeile (user_modified)
-            // behaelt ihren Start und damit auch ihre Erinnerungen.
-            if (updated) followInboundStartChange(database, existing.id, existing.start_datetime, ev.dtstart);
-          } else {
-            insertEvent.run(ev.summary, ev.description, ev.dtstart, ev.dtend,
-              ev.allDay ? 1 : 0, ev.location, color, ev.uid, sub.id, ev.rrule, createdBy, feedOriginal,
-              providerStatusOf(ev));
-            changedEvents++;
-          }
-        } catch (err) { log.error(`Upsert UID ${ev.uid}: ${err.message}`); }
-      }
-      changedEvents += deleteStale.run(sub.id, JSON.stringify([...seenUids])).changes;
-
-      // #459, #1897: neu importierte Termine den Standard-Personen zuweisen.
-      const defaultAssignees = readDefaultAssignees(database, 'subscription', sub.id);
-      if (defaultAssignees.length) {
-        for (const ev of flatEvents) {
-          if (existingUids.has(ev.uid)) continue;
-          const row = database.prepare(
-            'SELECT id FROM calendar_events WHERE subscription_id = ? AND external_calendar_id = ?'
-          ).get(sub.id, ev.uid);
-          if (row) assignDefaultToEvent(database, row.id, defaultAssignees);
-        }
-      }
-
-      database.prepare(`UPDATE ics_subscriptions SET last_sync = ?, etag = ?, last_modified = ? WHERE id = ?`)
-        .run(new Date().toISOString(), newEtag, newLastModified, sub.id);
-    });
-
-    // Ein Lauf, der nichts verändert hat, gehört nicht ins Standard-Log: er
-    // wiederholt sich bei jedem Scheduler-Tick.
-    const summary = `Subscription ${sub.id} (${sub.name}): ${flatEvents.length} events seen, ${changedEvents} changed.`;
-    if (changedEvents > 0) log.info(summary);
-    else log.debug(summary);
+    const { problems } = await syncConnection(database, icsConnection(database, sub, () => readFeed(sub)), options);
+    if (problems.length) log.warn(`Subscription ${sub.id} (${sub.name}): fetch failed - ${problems[0].err.message}`);
+    if (rethrowFetch && problems.length) throw problems[0].err;
+  } catch (err) {
+    if (!err?.superseded) throw err;
+    log.info(`Subscription ${sub.id} was removed while it was syncing.`);
   } finally { syncingNow.delete(sub.id); }
 }
 
 /**
- * Als Job, der liest, auf einen Anbieter wartet und dann schreibt: waehrend
- * eines Restores beginnt er nicht, ein laufender wird abgewartet - sonst
- * schriebe er sein Ergebnis in die gerade eingespielte Datenbank (Codex-Befund
- * in #1431, siehe server/utils/restore-state.js).
+ * Gleicht ein Abo oder alle ab. Die Abos laufen nebeneinander: ein langsamer
+ * Server hält die anderen nicht auf.
+ * @param {number | null} [subscriptionId]
+ * @param {{ rethrowFetch?: boolean } & import('./calendar-sync/types.ts').SyncOptions} [opts] `rethrowFetch`
+ *   gibt den Fehler eines einzeln angeforderten Abos an den Aufrufer.
  */
 function sync(subscriptionId, opts = {}) {
-  return runDbJob((database) => syncUntracked(database, subscriptionId, opts));
+  return runDbJob(async (database) => {
+    const { rethrowFetch = false, ...options } = opts;
+    const subs = subscriptionId
+      ? database.prepare('SELECT * FROM ics_subscriptions WHERE id = ?').all(subscriptionId)
+      : database.prepare('SELECT * FROM ics_subscriptions').all();
+    const rethrow = Boolean(subscriptionId) && rethrowFetch;
+    await Promise.all(subs.map(async (sub) => {
+      try { await syncOne(database, sub, { ...options, rethrowFetch: rethrow }); }
+      catch (err) {
+        log.error(`Subscription ${sub.id} sync failed: ${err.message}`);
+        if (rethrow) throw err;
+      }
+    }));
+  });
 }
 
-/**
- * `rethrowFetch` nur mit einer Id (#2566): ein einzelnes Abo, auf das jemand
- * wartet, wirft seinen Fehler; der Lauf ueber alle faengt ihn je Abo ab.
- * @param {Connection} database
- */
-async function syncUntracked(database, subscriptionId, { rethrowFetch = false } = {}) {
-  const subs = subscriptionId
-    ? database.prepare('SELECT * FROM ics_subscriptions WHERE id = ?').all(subscriptionId)
-    : database.prepare('SELECT * FROM ics_subscriptions').all();
-  const rethrow = Boolean(subscriptionId) && rethrowFetch;
-  for (const sub of subs) {
-    try { await syncOne(database, sub, { rethrowFetch: rethrow }); }
-    catch (err) {
-      log.error(`Subscription ${sub.id} sync failed: ${err.message}`);
-      if (rethrow) throw err;
-    }
-  }
-}
-
-/**
- * Ein Abo, wie die API es zeigt: die Standard-Personen aus der Join-Tabelle
- * (#1897). Die alte Spalte gilt nicht mehr und wird mit der primaeren Person
- * ueberschrieben, damit ein Aufrufer der Altform nichts Veraltetes liest.
- */
 /** @param {Connection} database */
 function withAssignees(database, sub, ids = readDefaultAssignees(database, 'subscription', sub.id)) {
-  return { ...sub, ...assigneeFields(ids) };
+  const { lastError } = connectionError(database, connectionId('ics', sub.id));
+  return { ...sub, last_error: lastError, ...assigneeFields(ids) };
 }
 
 /**
@@ -697,6 +546,7 @@ function remove(database, userId, subId, isAdmin) {
   if (!sub) return false;
   if (!isAdmin && sub.created_by !== userId) throw new Error('Not authorized.');
   database.prepare('DELETE FROM ics_subscriptions WHERE id = ?').run(subId);
+  forgetConnection(database, connectionId('ics', subId));
   return true;
 }
 

@@ -840,24 +840,26 @@ const SYNC_INTERVAL_MS = (parseInt(process.env.SYNC_INTERVAL_MINUTES, 10) || 15)
 
 /** @param {ReturnType<typeof db.get>} conn */
 async function runSync(conn) {
+  // Nach Fehlschlägen wartet ein Kalender-Konto im Takt immer länger, von Hand nie (calendar-sync/run.ts).
+  const scheduled = { scheduled: true };
   // Ein abgelehntes Token (#2019) steht auf der Karte; jeder Takt schriebe
   // sonst denselben Fehler ins Log, ohne dass ein Lauf etwas ändern könnte.
   const { connected: googleConnected, needsReauth: googleNeedsReauth } = googleCalendar.getStatus(conn);
   if (googleConnected && !googleNeedsReauth) {
-    googleCalendar.sync().catch((e) => logSync.error('Google error:', e.message));
+    googleCalendar.sync(scheduled).catch((e) => logSync.error('Google error:', e.message));
   }
 
   const { configured: appleConfigured } = appleCalendar.getStatus(conn);
   if (appleConfigured) {
-    appleCalendar.sync().catch((e) => logSync.error('Apple error:', e.message));
+    appleCalendar.sync(scheduled).catch((e) => logSync.error('Apple error:', e.message));
   }
 
   // ICS: kein Guard nötig — sync() fragt die DB ab und kehrt sofort zurück wenn keine Abonnements existieren
-  icsSubscription.sync().catch((e) => logSync.error('ICS error:', e.message));
+  icsSubscription.sync(null, scheduled).catch((e) => logSync.error('ICS error:', e.message));
 
   // CalDAV Kalender (VEVENT): kein Guard nötig — sync() kehrt sofort zurück, wenn
   // keine Accounts konfiguriert sind.
-  caldavSync.sync().catch((e) => logSync.error('CalDAV error:', e.message));
+  caldavSync.sync(scheduled).catch((e) => logSync.error('CalDAV error:', e.message));
 
   // CalDAV Reminders (VTODO → Tasks/Shopping): kein Guard nötig — sync() kehrt sofort
   // zurück, wenn keine aktivierten Reminder-Listen konfiguriert sind.
@@ -865,7 +867,7 @@ async function runSync(conn) {
 
   // Outlook-Push (Microsoft Graph, one-way): kein Guard nötig — sync() kehrt sofort
   // zurück, wenn keine Konten verbunden sind.
-  outlookCalendar.sync().catch((e) => logSync.error('Outlook error:', e.message));
+  outlookCalendar.sync(scheduled).catch((e) => logSync.error('Outlook error:', e.message));
 
   // CardDAV Kontakte: kein Guard nötig — sync() kehrt sofort zurück, wenn keine
   // Accounts konfiguriert sind.

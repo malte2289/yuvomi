@@ -52,6 +52,7 @@ function connect() {
 
 function reset() {
   db.prepare('DELETE FROM calendar_pending_deletions').run();
+  db.prepare('DELETE FROM calendar_sync_refusals').run();
   db.prepare('DELETE FROM calendar_events').run();
   db.prepare('DELETE FROM external_calendars').run();
   db.prepare("DELETE FROM sync_config WHERE key LIKE 'google_%'").run();

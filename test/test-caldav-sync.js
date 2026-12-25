@@ -6,6 +6,8 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+// Der Zustand des gemeinsamen Ablaufs, so wie ihn die echte Datenbank bekommt.
+import syncState from '../server/migrations/0301.ts';
 import { withTransaction } from './helpers/schema-db.js';
 import { toICSDatetime, sync, getCalendars, updateAccount, updateCalendarSelection, deleteAccount, countAccountEvents, addAccount } from '../server/services/caldav-sync.js';
 import { pruneDeletedEvents } from '../server/services/calendar-prune.js';
@@ -48,7 +50,9 @@ describe('CalDAV Multi-Account Sync', () => {
         UNIQUE(account_id, calendar_url)
       );
 
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -179,7 +183,9 @@ describe('CalDAV Multi-Account Sync', () => {
   it('should migrate apple calendar events to caldav without violating CHECK', () => {
     const db2 = new DatabaseSync(':memory:');
     db2.exec(`
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -231,7 +237,9 @@ describe('pruneDeletedEvents (#508)', () => {
     // Bewusst OHNE caldav_account_id (Migration 238): ohne Konto im Aufruf
     // fragt der Prune nicht danach - so laeuft er fuer Apple.
     db.exec(`
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -423,7 +431,9 @@ describe('CalDAV sync yields to the event loop (#519)', () => {
         UNIQUE(source, external_id)
       );
       CREATE TABLE external_calendar_assignees (calendar_id INTEGER NOT NULL, user_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (calendar_id, user_id));
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -604,7 +614,14 @@ describe('CalDAV: RECURRENCE-ID-Overrides killen die Serie nicht (#549)', () => 
         default_assignee_user_id INTEGER, UNIQUE(source, external_id)
       );
       CREATE TABLE external_calendar_assignees (calendar_id INTEGER NOT NULL, user_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (calendar_id, user_id));
+      ${syncState.up}
+      -- Ein verlegter Beginn nimmt seine Erinnerungen mit.
+      CREATE TABLE reminders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT, entity_id INTEGER, remind_at TEXT,
+        dismissed INTEGER NOT NULL DEFAULT 0, created_by INTEGER, created_at TEXT, pushed_at TEXT, assigned_from INTEGER
+      );
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -815,7 +832,9 @@ describe('CalDAV: No-op-Syncs bleiben im Standard-Log-Level still', () => {
         UNIQUE(source, external_id)
       );
       CREATE TABLE external_calendar_assignees (calendar_id INTEGER NOT NULL, user_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (calendar_id, user_id));
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -1079,7 +1098,9 @@ describe('CalDAV: eine Bearbeitung friert die Farbe nicht mehr ein (#899)', () =
         UNIQUE(source, external_id)
       );
       CREATE TABLE external_calendar_assignees (calendar_id INTEGER NOT NULL, user_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (calendar_id, user_id));
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -1290,7 +1311,9 @@ describe('CalDAV: die eingebrannte Kalenderfarbe loest sich (#1270)', () => {
         UNIQUE(source, external_id)
       );
       CREATE TABLE external_calendar_assignees (calendar_id INTEGER NOT NULL, user_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (calendar_id, user_id));
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -1667,7 +1690,7 @@ describe('CalDAV: die eingebrannte Kalenderfarbe loest sich (#1270)', () => {
     assert.strictEqual(healState(d, `caldav_legacy_color_heal_since_${accountId}`), 'never');
   }));
 
-  // Ein von retireLegacyInstances() (google-calendar/sync.js) abgeloestes
+  // Ein von retireLegacyInstances() (calendar-sync/adapters/google.ts) abgeloestes
   // Google-Vorkommen: lokal, user_modified = 1, color_modified = 1, altes
   // created_at, bewusst gewaehlte Farbe - hier gleich der Farbe von B, einem
   // ANDEREN Kalender des Kontos als seinem Ziel A. Nur die Farbe des eigenen
@@ -2247,7 +2270,9 @@ describe('CalDAV: eine Aufgabenliste bleibt kein Terminziel (#617)', () => {
         UNIQUE(source, external_id)
       );
       CREATE TABLE external_calendar_assignees (calendar_id INTEGER NOT NULL, user_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (calendar_id, user_id));
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -2413,6 +2438,8 @@ describe('CalDAV: die Kalenderauswahl überlebt das Aktualisieren (#732)', () =>
   function buildDb() {
     const d = new DatabaseSync(':memory:');
     d.exec(`
+      ${syncState.up}
+      CREATE TABLE calendar_events (id INTEGER PRIMARY KEY);
       -- Die Frist der Farb-Heilung (#1270) liegt hier.
       CREATE TABLE sync_config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE caldav_accounts (
@@ -2537,7 +2564,9 @@ describe('CalDAV: das Aufräumen beim Abwählen ist eine Wahl (#732)', () => {
         UNIQUE(source, external_id)
       );
       CREATE TABLE external_calendar_assignees (calendar_id INTEGER NOT NULL, user_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (calendar_id, user_id));
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)
@@ -2765,7 +2794,9 @@ describe('CalDAV: neue Kalender sind opt-in (#732)', () => {
         default_assignee_user_id INTEGER, UNIQUE(source, external_id)
       );
       CREATE TABLE external_calendar_assignees (calendar_id INTEGER NOT NULL, user_id INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (calendar_id, user_id));
+      ${syncState.up}
       CREATE TABLE calendar_events (
+        updated_at TEXT,
         -- Zeilen dieser Tests gelten als von einem Abruf gesehen (#1839).
         seen_on_server INTEGER NOT NULL DEFAULT 1,
         -- Absage des Anbieters (Migration 281, #2499)

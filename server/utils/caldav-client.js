@@ -8,6 +8,7 @@
 // CalDAV-Account eingerichtet hat, soll ihn nie laden.
 // --------------------------------------------------------
 
+import { limitSignal } from './request-limit.ts';
 import { sameCredentialOrigin } from './credential-origin.js';
 
 /**
@@ -33,11 +34,13 @@ async function discoverDAVAccount(params, trace = null) {
   // `/.well-known/` miss) must not dress up a later network error or a later
   // success, so every answer overwrites it and a failed fetch clears it.
   let refused;
-  const recording = async (...args) => {
+  /** @param {any} input @param {any} init */
+  const recording = async (input, init) => {
     try {
-      const res = await globalThis.fetch(...args);
+      const signal = init?.signal ?? limitSignal();
+      const res = await globalThis.fetch(input, signal ? { ...init, signal } : init);
       refused = res?.status >= 400 ? res.status : undefined;
-      if (trace && !trace.done) noteDiscovery(trace, args[0], args[1], res);
+      if (trace && !trace.done) noteDiscovery(trace, input, init, res);
       return res;
     } catch (err) {
       refused = undefined;

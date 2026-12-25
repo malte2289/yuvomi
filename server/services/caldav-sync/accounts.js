@@ -20,6 +20,7 @@ import {
 } from '../../utils/caldav-client.js';
 import { sameCredentialOrigin } from '../../utils/credential-origin.js';
 import { normalizeCalColor, calendarDisplayName } from '../../utils/calendar-meta.js';
+import { connectionError, connectionId, forgetConnection } from '../calendar-sync/state.ts';
 import { decideLegacyHeal } from './legacy.js';
 import { countWaitingUploads } from './uploads.js';
 import { HttpError } from '../../utils/http-error.js';
@@ -227,6 +228,7 @@ export function listAccounts(conn) {
     // Für die Rückfrage vor dem Löschen des Kontos (#732) - dieselbe Zahl, die
     // der Nutzer danach vermissen würde.
     eventCount: countAccountEvents(conn, acc.id),
+    ...connectionError(conn, connectionId('caldav', acc.id)),
   }));
 }
 
@@ -353,6 +355,8 @@ export async function updateAccount(conn, accountId, { name, caldavUrl, username
     conn.prepare(`
       UPDATE caldav_accounts SET ${updates.join(', ')} WHERE id = ?
     `).run(...values);
+    // Neue Angaben zum Konto: die Wartezeit nach den Fehlern davor gilt nicht mehr.
+    forgetConnection(conn, connectionId('caldav', accountId));
 
     if (rehomed) {
       // Die Termine bleiben am Konto: liefert der neue Server ihre UIDs,
@@ -441,6 +445,7 @@ export function deleteAccount(conn, accountId, { deleteEvents = false } = {}) {
     dropUploadAttemptsOf(conn, { source: 'caldav', accountId });
     const rows = detachAccountRows(conn, accountId);
     conn.prepare('DELETE FROM caldav_accounts WHERE id = ?').run(accountId);
+    forgetConnection(conn, connectionId('caldav', accountId));
     // Die Frist der Farb-Heilung (#1270) haengt an keinem Fremdschluessel.
     conn.prepare('DELETE FROM sync_config WHERE key IN (?, ?)')
       .run(legacyColorHealKey(accountId), legacyColorSnapshotKey(accountId));

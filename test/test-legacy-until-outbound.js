@@ -332,7 +332,7 @@ function fakeGoogle() {
       }),
       insert: async (params) => {
         writes.push(params);
-        const id = `created-1992-${writes.length}`;
+        const id = params.requestBody.id ?? `created-1992-${writes.length}`;
         held.set(id, { id, status: 'confirmed', ...params.requestBody });
         return { data: { id } };
       },

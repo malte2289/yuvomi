@@ -1,6 +1,6 @@
 // --------------------------------------------------------
 // Formatierung ausgehender iCalendar-Werte.
-// Von caldav-sync.js, apple-calendar.js und caldav-outbound.js geteilt.
+// Von caldav-sync.js, apple-calendar.js und calendar-sync/adapters/dav-send.ts geteilt.
 // --------------------------------------------------------
 
 /**

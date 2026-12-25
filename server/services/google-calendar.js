@@ -17,14 +17,11 @@
  *   google_needs_reauth   - '1', wenn Google das Refresh-Token abgelehnt hat
  *                           (invalid_grant); fällt erst mit einem neuen OAuth (#2019)
  *
- * Seit S5 ist die Datei der Einstieg für Routen, Dienste und Tests; der Code
- * liegt unter google-calendar/, geschichtet von links nach rechts (ein Teil
- * importiert nur Teile links von ihm):
+ * Die Datei ist der Einstieg für Routen, Dienste und Tests; der Code liegt in
  *
- *   fields.js    Feld-Abbildung Google <-> Yuvomi, ohne Netz
- *   client.js    Konfiguration, OAuth, Verbindungswache, Kalenderliste, Status
- *   outbound.js  vorgemerkte Löschungen und Änderungen, Upload, flushOutbound
- *   sync.js      der Sync-Lauf und das Übernehmen der Google-Termine
+ *   google-calendar/fields.js         Feld-Abbildung Google <-> Yuvomi, ohne Netz
+ *   google-calendar/client.js         Konfiguration, OAuth, Verbindungswache, Kalenderliste, Status
+ *   calendar-sync/adapters/google.ts  Lesen und Senden im gemeinsamen Ablauf aller Kalender
  */
 
 import * as outbound from './calendar-outbound/index.js';
@@ -41,9 +38,8 @@ import {
 } from './google-calendar/client.js';
 import {
   currentGoogleCalendarId, googleCalendarIdForEvent, pendingDeletionCount, processPendingDeletions,
-  pendingUpdateCount, processPendingUpdates, flushOutbound,
-} from './google-calendar/outbound.js';
-import { sync, upsertGoogleEvents } from './google-calendar/sync.js';
+  pendingUpdateCount, processPendingUpdates, flushOutbound, sync, upsertGoogleEvents,
+} from './calendar-sync/adapters/google.ts';
 
 export { getAuthUrl, handleCallback, getStatus, disconnect, clearMirroredEvents, sync,
          listCalendars, listSelection, setCalendarEnabled, setReadonly, flushOutbound };

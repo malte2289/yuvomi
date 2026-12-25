@@ -5,7 +5,7 @@
  *
  * WARUM ES DAS GIBT (#938). Ein Termin geht auf drei Wegen aus Yuvomi hinaus:
  * als Neuanlage ueber caldav-sync.js, als Neuanlage ueber apple-calendar.js und
- * als Aenderung ueber caldav-outbound.js/ics-patch.js. Alle drei schrieben ihre
+ * als Aenderung ueber calendar-sync/adapters/dav-send.ts/ics-patch.js. Alle drei schrieben ihre
  * Zeiten selbst, und alle drei schrieben sie fuer lokal angelegte Termine ohne
  * jede Zonenangabe hinaus:
  *
