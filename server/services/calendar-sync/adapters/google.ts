@@ -39,10 +39,11 @@ const refusalStop = (): RefusalStop => outbound.createRefusalStop() as RefusalSt
 
 /**
  * Google lets the client choose the ID (0-9 and a-v). Derived from the event, a second
- * attempt after a lost answer meets the first one instead of creating a copy.
+ * attempt after a lost answer meets the first one instead of creating a copy. The
+ * time goes in because a restored backup gives out row numbers a second time.
  */
-const googleEventId = (conn: Conn, eventId: number): string =>
-  createHash('sha256').update(outbound.eventUidFor(conn, eventId)).digest('hex');
+const googleEventId = (conn: Conn, { id, created_at: createdAt }: Row): string =>
+  createHash('sha256').update(`${outbound.eventUidFor(conn, id)} ${createdAt}`).digest('hex');
 const CHOSEN_ID = /^[0-9a-f]{64}$/;
 
 // ---- Reading ------------------------------------------------------------
@@ -102,7 +103,7 @@ function googlePlace(conn: Conn, { calRefId = null, calendarId = null }: Target)
       const row = rowOf(id);
       if (row || !calendarId || calRefId === null || !CHOSEN_ID.test(id)) return row;
       // Our own upload whose answer got lost. Booked as edited, so the next pass sends the current state.
-      const upload = (uploads.all(calendarId) as Row[]).find((event) => googleEventId(conn, event.id) === id);
+      const upload = (uploads.all(calendarId) as Row[]).find((event) => googleEventId(conn, event) === id);
       if (!upload) return null;
       bookUpload(conn, upload, { calendarId, calRefId, googleId: id, snapshot: null, edited: true });
       log.info(`Adopted the earlier upload of event ${upload.id}.`);
@@ -422,7 +423,7 @@ function uploadLocalEvents(
     },
     async createThere(event, { calendarId, meta }) {
       const { body, snapshot } = buildGoogleRequest(conn, event, colorMap, outboundTimeZone(conn, meta.timeZone));
-      const chosen = googleEventId(conn, event.id);
+      const chosen = googleEventId(conn, event);
       let googleId = chosen;
       try {
         googleId = (await client.events.insert({ calendarId, requestBody: { id: chosen, ...body } })).data.id ?? chosen;

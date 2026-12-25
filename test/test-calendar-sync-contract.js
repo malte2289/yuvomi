@@ -157,6 +157,20 @@ rule('a lost answer makes no duplicate', WRITING, async (p) => {
   assert.deepEqual(titles(), ['Picnic']);
 });
 
+rule('a new event does not take the place of an older one after a restore', ['Google'], async (p) => {
+  const [calendar] = p.calendars;
+  const id = home.create(p, calendar, 'Made after the backup');
+  await sync(p);
+  // The backup knows neither the event nor that its row number was used.
+  db.prepare('DELETE FROM calendar_events WHERE id = ?').run(id);
+  db.prepare('UPDATE google_calendar_selection SET sync_token = NULL').run();
+  const next = home.create(p, calendar, 'New');
+  db.prepare("UPDATE calendar_events SET id = ?, created_at = '2027-01-02T03:04:05Z' WHERE id = ?").run(id, next);
+  await sync(p); await sync(p);
+  assert.deepEqual(there(p), ['Made after the backup', 'New']);
+  assert.deepEqual(titles(), ['Made after the backup', 'New']);
+});
+
 rule('a cleared field is cleared there too', WRITING, async (p) => {
   const id = home.create(p, p.calendars[0], 'Picnic', 'Park');
   await sync(p);
