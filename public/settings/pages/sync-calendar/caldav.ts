@@ -24,6 +24,7 @@ type Account = {
   name: string;
   caldavUrl?: string | null;
   lastSync?: string | null;
+  lastError?: string | null;
   eventCount: number;
 };
 
@@ -198,6 +199,7 @@ function renderAccountCard(account: Account, calendars: Calendar[], refresh: () 
   // listAccounts() liefert camelCase (caldavUrl/lastSync), nicht die Roh-Spalten.
   // Zähler lebt im Aufklapp-Label; die URL ist Nachschlage-Information, ans Ende.
   const details = [lastSyncDetail(account.lastSync)];
+  if (account.lastError) details.push(t('settings.syncErrorDetail', { error: account.lastError }));
   if (account.caldavUrl) details.push(account.caldavUrl);
 
   // Gleiche Rangfolge wie Kontakt-Sync: Sync akzentuiert, Wartung still.
