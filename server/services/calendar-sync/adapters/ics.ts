@@ -29,7 +29,6 @@ export function icsConnection(conn: Conn, subscription: Row, load: () => Promise
     id: connectionId('ics', id), name,
     active: () => !!current.get(id, url),
     openSession: async (run) => ({
-      readsChanges: false,
       calendars: [{
         name,
         async readEvents() {

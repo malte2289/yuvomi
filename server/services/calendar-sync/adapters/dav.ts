@@ -253,7 +253,6 @@ export function davConnection(profile: DavProfile): Connection {
       let removed = 0;
 
       return {
-        readsChanges: false,
         calendars: calendars.map((calendar) => ({
           name: calendar.name, readEvents: () => readCalendar(profile, client, account, calendar, listed, colors),
         })),

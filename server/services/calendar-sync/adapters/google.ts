@@ -474,7 +474,6 @@ function googleConnection(conn: Conn, createCalendar: (conn: Conn) => GoogleClie
       const readonly = isReadonly(conn);
       if (readonly) log.debug('Read-only mode - outbound sync skipped.');
       return {
-        readsChanges: true,
         calendars: enabledCalendarIds(conn).map((calendarId: string) => ({
           name: calendarId, readEvents: () => readCalendar(conn, client, run, calendarId, colorMap, metaCache),
         })),

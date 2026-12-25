@@ -1700,7 +1700,9 @@ Google, CalDAV accounts, iCloud, Outlook accounts and ICS subscriptions run thro
 every request to 60 seconds (reading a whole CalDAV or iCloud calendar: five minutes) and records the
 outcome; `store.ts` writes events; `send.ts` works through deletions, changes and new events;
 `adapters/` translates per provider. A disconnect ends a running sync at its next request or pause.
-A calendar that cannot be read stops no other one.
+A calendar that cannot be read stops no other one. The order is the same for every provider: read,
+clean up, send deletions and changes, send new events; a provider leaves out what it does not have.
+An event changed at Google and in Yuvomi shows Google's part one run later.
 
 `calendar_sync_connections` holds one row per connection that had something to remember:
 

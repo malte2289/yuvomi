@@ -84,12 +84,6 @@ export interface RefusalStop {
 
 /** A connection whose server has answered. */
 export interface Session {
-  /**
-   * Whether a read returns only changes. Then edits go out first: a change made on
-   * both sides would otherwise be passed over and not be reported again. A complete
-   * read comes first, because it shows the state an edit is written on top of.
-   */
-  readsChanges: boolean;
   calendars: SyncCalendar[];
   /** After all calendars were read, for example to remove what is gone. */
   afterReading?(): void;

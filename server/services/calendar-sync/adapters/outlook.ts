@@ -60,7 +60,7 @@ export function outlookConnection(conn: Conn, account: Row, counts: Counts, fetc
       } catch (err) {
         // Nothing is sent, but the server is not to blame, so the schedule goes on.
         run.problem(null, err as Error);
-        return { readsChanges: false, calendars: [] };
+        return { calendars: [] };
       }
       const token: string = await ensureAccessToken(conn, account, within(run.request, fetchImpl) as never);
       return createSession(run, token);
@@ -84,7 +84,7 @@ export function outlookConnection(conn: Conn, account: Row, counts: Counts, fetc
     }
     resolveAttempts();
     return {
-      readsChanges: false, calendars: [],
+      calendars: [],
       sendChanges: removeUnwanted,
       sendNew: (stop) => sendNewEvents(port(stop)),
       finish() {

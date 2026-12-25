@@ -2,11 +2,12 @@
  * Module: calendar sync, one run of one connection
  * Purpose: the same flow for every provider.
  *
- *   wait over? -> open -> (send changes) -> read and store each calendar
- *     -> (send changes) -> send new events -> record how it went
+ *   wait over? -> open -> read and store each calendar -> clean up
+ *     -> send changes -> send new events -> record how it went
  *
- * Changes go out before or after reading, see `Session.readsChanges`. A calendar or
- * event that fails is reported and does not stop the others.
+ * Reading comes first, because it shows the state a change is written on top of. An
+ * event with a waiting change is passed over until the change is sent or given up.
+ * A calendar or event that fails is reported and does not stop the others.
  */
 import { createLogger } from '../../logger.js';
 import { withLimit } from '../../utils/request-limit.ts';
@@ -105,16 +106,13 @@ async function flow(run: Run, session: Session, stop: RefusalStop): Promise<{ re
     }
   };
   let sent = 0;
-  const sendChanges = () => part(null, async () => { sent += await session.sendChanges?.(stop) ?? 0; });
-
-  if (session.readsChanges) await sendChanges();
   let reached = false;
   let notSaved = 0;
   for (const calendar of session.calendars) {
     if (await part(calendar.name, async () => { notSaved += await readCalendar(run, calendar); })) reached = true;
   }
   await part(null, () => session.afterReading?.());
-  if (!session.readsChanges) await sendChanges();
+  await part(null, async () => { sent += await session.sendChanges?.(stop) ?? 0; });
   if (!stop.blocks()) await part(null, async () => { sent += await session.sendNew?.(stop) ?? 0; });
   // Without a calendar to read, only sending shows whether the provider is there.
   if (!session.calendars.length) reached = sent > 0 || !stop.blocks();
