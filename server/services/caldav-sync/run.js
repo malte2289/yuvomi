@@ -139,7 +139,7 @@ function caldavProfile(conn, account, { createClient = createCalDAVClient, onFin
  * @param {{ createClient?: Function } & import('../calendar-sync/types.ts').SyncOptions} [opts]
  */
 export async function sync({ createClient, ...options } = {}) {
-  return runSerializedDb('caldav', 'sync', async (/** @type {Conn} */ conn) => {
+  return runSerializedDb('caldav', options.scheduled ? 'scheduled' : 'sync', async (/** @type {Conn} */ conn) => {
     // Was zu keinem Konto gehört, kann niemand senden.
     outbound.dropDeletionsWithoutAccount(conn);
     outbound.ageUpdatesWithoutAccount(conn);

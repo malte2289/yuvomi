@@ -367,7 +367,7 @@ async function flushOutbound({ makeClient } = {}) {
  * @param {{ makeClient?: (creds: any) => Promise<any> } & import('./calendar-sync/types.ts').SyncOptions} [opts]
  */
 async function sync({ makeClient, ...options } = {}) {
-  return runSerializedDb('apple', 'sync', async (conn) => {
+  return runSerializedDb('apple', options.scheduled ? 'scheduled' : 'sync', async (conn) => {
     const creds = getCredentials(conn);
     if (!creds) {
       const err = Object.assign(new Error('[Apple] No credentials configured (neither in DB nor in .env).'), { code: 'apple_not_configured' });

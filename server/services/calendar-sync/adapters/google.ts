@@ -501,7 +501,7 @@ function googleConnection(conn: Conn, createCalendar: (conn: Conn) => GoogleClie
 }
 
 export async function sync({ createCalendar = authorizedCalendar as never, ...options }: Open & SyncOptions = {}): Promise<void> {
-  return runSerializedDb('google', 'sync', async (conn: Conn) => {
+  return runSerializedDb('google', options.scheduled ? 'scheduled' : 'sync', async (conn: Conn) => {
     if (needsReauth(conn)) throw new GoogleReauthRequiredError();
     try {
       const { problems } = await syncConnection(conn, googleConnection(conn, createCalendar), options);

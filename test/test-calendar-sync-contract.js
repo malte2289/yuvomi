@@ -321,6 +321,15 @@ rule('the schedule waits longer after each failure, a person does not', ALL, asy
   assert.equal(lastError(p), null);
 });
 
+rule('a person does not get the wait of a scheduled run that stands in line', WRITING, async (p) => {
+  p.server.faults = [{ status: 503 }];
+  await sync(p);
+  const each = p.server.requests.length;
+  assert.ok(each > 0);
+  await Promise.all([sync(p), sync(p, { scheduled: true }), sync(p)]);
+  assert.equal(p.server.requests.length, 3 * each, 'the run under way and the one asked for, not the scheduled one');
+});
+
 // ---- Quiet and polite ----
 
 rule('a run without changes writes no event', ALL, async (p) => {

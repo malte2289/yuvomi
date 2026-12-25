@@ -377,7 +377,7 @@ function setCalendarEnabled(conn, accountId, calendarId, enabled) {
  * @param {{ fetchImpl?: typeof fetch } & import('./calendar-sync/types.ts').SyncOptions} [options] - fetch injizierbar (Tests)
  */
 function sync(options = {}) {
-  return runSerializedDb('outlook', 'sync', (conn) => runOutlookSync(conn, options));
+  return runSerializedDb('outlook', options.scheduled ? 'scheduled' : 'sync', (conn) => runOutlookSync(conn, options));
 }
 
 /** @param {Connection} conn */
