@@ -160,7 +160,7 @@ export async function sync({ createClient, ...options } = {}) {
         },
       });
       try {
-        await syncConnection(conn, davConnection(profile, options), options);
+        await syncConnection(conn, davConnection(profile), options);
       } catch (err) {
         log.error(`Sync failed for account ${account.id}:`, /** @type {Error} */ (err).message);
       }

@@ -1,7 +1,7 @@
 /**
  * Module: calendar sync, what is remembered per connection
- * Purpose: the last error, how long to wait, what the provider refused and what its
- *          calendars looked like. Tables: migration v301.
+ * Purpose: the last error, how long to wait and what the provider refused.
+ *          Tables: migration v301.
  */
 import type { Conn, Row } from './types.ts';
 
@@ -70,22 +70,4 @@ export function refusalSummary(conn: Conn, id: string, now: number): string | nu
   conn.prepare('DELETE FROM calendar_sync_refusals WHERE refused_at < ?').run(new Date(now - REFUSAL_SHOWN_FOR).toISOString());
   const rows = conn.prepare('SELECT error FROM calendar_sync_refusals WHERE connection_id = ? ORDER BY refused_at DESC').all(id) as Row[];
   return rows.length ? `${rows.length} change(s) could not be sent: ${rows[0]!.error}` : null;
-}
-
-/** What server and app looked like after a run that left nothing open. */
-export interface QuietState { calendars: string; rows: string; readAt: number }
-
-/** A full read once a day covers a server whose version marks cannot be trusted. */
-export function unchangedSince(conn: Conn, id: string, current: { calendars: string | null; rows: string }, now: number): boolean {
-  let quiet: QuietState | null;
-  try { quiet = JSON.parse(rowOf(conn, id)?.versions ?? 'null'); } catch { return false; }
-  return !!quiet && current.calendars === quiet.calendars && current.rows === quiet.rows
-    && now >= quiet.readAt && now - quiet.readAt < DAY;
-}
-
-export function rememberQuiet(conn: Conn, id: string, state: QuietState | null): void {
-  conn.prepare(`
-    INSERT INTO calendar_sync_connections (id, versions) VALUES (?, ?)
-    ON CONFLICT(id) DO UPDATE SET versions = excluded.versions
-  `).run(id, state && JSON.stringify(state));
 }

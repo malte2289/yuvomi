@@ -162,10 +162,7 @@ class FakeDav extends FaultyServer {
     const client = await this.createClient({ caldav_url: this.dav.url, username: 'u', password: 'p', ...account });
     const collection = (/** @type {string} */ url) => url.slice(0, url.lastIndexOf('/') + 1);
     return {
-      fetchCalendars: () => this.handle('list', null, async () => (await client.fetchCalendars()).map((/** @type {any} */ calendar) => ({
-        // The fake server names no ctag, so build one from its files.
-        ...calendar, ctag: JSON.stringify(this.dav.objectNames(calendar.url).map((/** @type {string} */ name) => this.dav.getObject(calendar.url, name).etag)),
-      }))),
+      fetchCalendars: () => this.handle('list', null, () => client.fetchCalendars()),
       fetchCalendarObjects: (/** @type {any} */ query) => this.handle('read', query.calendar.url, async () => {
         const objects = await client.fetchCalendarObjects(query);
         this.delivered += objects.length;

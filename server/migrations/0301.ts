@@ -2,7 +2,6 @@ export default {
     version: 301,
     description: 'calendar: what the sync remembers per connection',
     // One row per connection ('google', 'apple', 'caldav:<id>', 'outlook:<id>', 'ics:<id>').
-    // `versions` holds what the server's calendars looked like after the last quiet run.
     //
     // calendar_sync_refusals: changes a provider refused for good, until they get
     // through, the event is gone or a week has passed.
@@ -15,8 +14,7 @@ export default {
         last_error      TEXT,
         last_error_at   TEXT,
         failures        INTEGER NOT NULL DEFAULT 0,
-        next_attempt_at INTEGER NOT NULL DEFAULT 0,
-        versions        TEXT
+        next_attempt_at INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE calendar_sync_refusals (
         connection_id TEXT NOT NULL,

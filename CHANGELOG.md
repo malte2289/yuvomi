@@ -46,9 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error of a CalDAV account and of an ICS subscription, as it did for the others, and also when a
   provider keeps refusing a change. A server that does not answer is given up on after a minute, or
   after five while a whole CalDAV or iCloud calendar is read, and the other calendars are synced all
-  the same. After a failure the schedule waits longer each time, at most a day;
-  "Sync now" always tries at once. CalDAV and iCloud calendars without changes are no longer read
-  in full every time. In the API, `GET /api/v1/calendar/caldav/status` carries `lastError` and
+  the same. After a failure the schedule waits longer each time, at most a day; "Sync now" always
+  tries at once. In the API, `GET /api/v1/calendar/caldav/status` carries `lastError` and
   `GET /api/v1/calendar/subscriptions` carries `last_error`.
 - **A swiped row follows your finger, and a quick flick is enough** (#1804). The row moves with
   the finger up to the width of its action and only then resists. A short, fast flick triggers the

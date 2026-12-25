@@ -4,12 +4,11 @@
  *          selection here, a single connection there) is a DavProfile, see
  *          caldav-sync/run.js and apple-calendar.js.
  */
-import { readFileSync } from 'node:fs';
 import { createLogger } from '../../../logger.js';
 import { createUploadGate, acceptsNewEntries } from '../../../utils/caldav-client.js';
 import { householdTimeZone } from '../../../utils/timezone.js';
 import * as outbound from '../../calendar-outbound/index.js';
-import { uploadAttemptsOf, assertUploadNotesReadable } from '../../caldav-upload-attempts.js';
+import { assertUploadNotesReadable } from '../../caldav-upload-attempts.js';
 import { pruneDeletedEvents } from '../../calendar-prune.js';
 import { storeImportedExceptions } from '../../imported-occurrence-key.js';
 import { normalizeRecurrenceOverrides, parseICS, providerStatusOf } from '../../ics-parser.js';
@@ -17,7 +16,7 @@ import { icsSnapshot } from '../../outbound-echo.js';
 import { calendarDefaultAssignees } from '../../sync-assignment.js';
 import { createRun, endsRun, limitedClient } from '../run.ts';
 import { sendNewEvents } from '../send.ts';
-import { connectionId, rememberQuiet, unchangedSince } from '../state.ts';
+import { connectionId } from '../state.ts';
 import { STORED_COLUMNS } from '../store.ts';
 import type { Conn, Connection, Incoming, Reading, RefusalStop, Row, Run, Session, SyncOptions } from '../types.ts';
 import { flushAccount, ObjectIndex, processPendingDeletions, processPendingUpdates, type DavObject } from './dav-send.ts';
@@ -28,8 +27,6 @@ const LIMITS = {
   fetchCalendars: undefined, fetchCalendarObjects: FULL_READ_LIMIT,
   createCalendarObject: undefined, updateCalendarObject: undefined, deleteCalendarObject: undefined,
 };
-/** A new version may read more out of the same objects. */
-const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8')) as { version: string };
 
 const refusalStop = (): RefusalStop => outbound.createRefusalStop() as RefusalStop;
 
@@ -67,26 +64,6 @@ export interface DavProfile {
   /** Hook for the colours that an earlier version burnt into events. */
   colors?(listed: Row[]): { note(event: Incoming, row: Row): void; keep(): void; heal(): number[] } | null;
   finished(result: { seen: number; changed: number; removed: number }): void;
-}
-
-/** What has to be the same for a calendar not to be read again; null if the server gives no mark. */
-function versionsOf(calendars: DavCalendar[]): string | null {
-  if (!calendars.length || calendars.some(({ server }) => !server.ctag)) return null;
-  return JSON.stringify([APP_VERSION, ...calendars.map(({ url, name, server }) => [url, name, server.ctag, server.calendarColor ?? null])]);
-}
-
-function localState({ conn, source, accountId }: DavProfile): string {
-  const row = conn.prepare(`
-    SELECT COUNT(*) AS n, MAX(updated_at) AS at FROM calendar_events WHERE external_source = ? AND caldav_account_id IS ?
-  `).get(source, accountId) as Row;
-  return `${row.n} ${row.at}`;
-}
-
-/** Nothing is waiting that needs the objects of the server. */
-function nothingOpen({ conn, source, accountId }: DavProfile): boolean {
-  const scope = { accountId: accountId as never };
-  return !outbound.pendingDeletions(conn, source, scope).length && !outbound.pendingUpdates(conn, source, scope).length
-    && !uploadAttemptsOf(conn, { source, accountId: accountId as never, kinds: ['event'] }).length;
 }
 
 /** The row of a UID; of several, the one at the object's address. false: the UID belongs to another account. */
@@ -135,8 +112,6 @@ interface Account {
   objects: Map<string, DavObject>;
   read: { url: string; refId: number; name: string; uids: Set<string> }[];
   complete: boolean;
-  /** Events that could not be stored: the calendar must be read again, changed or not. */
-  unsaved: number;
   seen: number;
   changed: Set<number>;
 }
@@ -205,7 +180,7 @@ async function readCalendar(profile: DavProfile, client: Row, account: Account, 
         return !!rrule && Array.isArray(exdates) && storeImportedExceptions(conn, id, event.raw.event) > 0;
       },
     },
-    afterStoring({ seen, changed, failed }) {
+    afterStoring({ seen, changed }) {
       const uids = new Set(events.map((event) => event.id));
       for (const add of found) add();
       if (account.objects instanceof ObjectIndex) {
@@ -213,7 +188,6 @@ async function readCalendar(profile: DavProfile, client: Row, account: Account, 
       }
       account.read.push({ url: calendar.url, refId, name: calendar.name, uids });
       account.seen += seen;
-      account.unsaved += failed.length;
       for (const id of changed) account.changed.add(id);
       colors?.keep();
     },
@@ -257,7 +231,7 @@ async function uploadWaitingEvents(profile: DavProfile, client: Row, listed: Row
   return uploaded;
 }
 
-export function davConnection(profile: DavProfile, { scheduled = false, now = Date.now() }: SyncOptions = {}): Connection {
+export function davConnection(profile: DavProfile): Connection {
   const { conn, source, accountId, log } = profile;
   const id = connectionId(source, accountId);
 
@@ -273,17 +247,13 @@ export function davConnection(profile: DavProfile, { scheduled = false, now = Da
 
       const colors = profile.colors?.(listed);
       const account: Account = {
-        uids: new Set(), objects: accountId === null ? new Map() : new ObjectIndex(), read: [], complete: true, unsaved: 0, seen: 0, changed: new Set(),
+        uids: new Set(), objects: accountId === null ? new Map() : new ObjectIndex(), read: [], complete: true, seen: 0, changed: new Set(),
       };
-      const versions = versionsOf(calendars);
-      // Only for the schedule: whoever presses the button wants to be sure.
-      const unchanged = scheduled && nothingOpen(profile) && unchangedSince(conn, id, { calendars: versions, rows: localState(profile) }, now);
-      if (unchanged) log.debug(`[${id}] Nothing changed on the server, not reading it again.`);
       let removed = 0;
 
       return {
         readsChanges: false,
-        calendars: unchanged ? [] : calendars.map((calendar) => ({
+        calendars: calendars.map((calendar) => ({
           name: calendar.name, readEvents: () => readCalendar(profile, client, account, calendar, listed, colors),
         })),
         afterReading() {
@@ -301,12 +271,12 @@ export function davConnection(profile: DavProfile, { scheduled = false, now = Da
               if (count) log.info(`Calendar "${calendar.name}": removed ${count} event(s) deleted on the server.`);
               removed += count;
             } catch (err) {
-              log.error(`Failed to prune deleted events for calendar "${calendar.name}":`, (err as Error).message);
+              // The next run tries again. What the database says is for the log only.
+              run.problem(calendar.name, Object.assign(err as Error, { shown: 'Events deleted on the server could not be removed.' }));
             }
           }
         },
         async sendChanges(stop) {
-          if (unchanged) return;
           const urls = new Set(account.read.map((calendar) => calendar.url));
           await outbound.releaseLeftoverUploads(conn, client, {
             source, accountId, calendarUrls: urls, stop,
@@ -327,11 +297,7 @@ export function davConnection(profile: DavProfile, { scheduled = false, now = Da
           account.seen += uploaded;
           removed += uploaded;
         },
-        finish(problems) {
-          if (!unchanged) {
-            const quiet = versions && !problems.length && account.complete && !account.unsaved && nothingOpen(profile);
-            rememberQuiet(conn, id, quiet ? { calendars: versions, rows: localState(profile), readAt: now } : null);
-          }
+        finish() {
           profile.finished({ seen: account.seen, changed: account.changed.size + removed, removed });
         },
       };

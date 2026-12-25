@@ -376,7 +376,7 @@ async function sync({ makeClient, ...options } = {}) {
     }
     try {
       await syncConnection(conn, {
-        ...davConnection(appleProfile(conn, creds, makeClient), options),
+        ...davConnection(appleProfile(conn, creds, makeClient)),
         report: (error) => recordSyncOutcome(conn, 'apple', error),
       }, options);
     } catch (err) {

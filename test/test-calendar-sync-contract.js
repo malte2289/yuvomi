@@ -223,6 +223,53 @@ rule('a refused change is shown, and an edit tries again', WRITING, async (p) =>
   assert.equal(lastError(p), null);
 });
 
+rule('what was refused for good takes the state of the server again', ['CalDAV', 'iCloud'], async (p) => {
+  const [calendar] = p.calendars;
+  p.put(calendar, 'a', 'Dentist'); p.put(calendar, 'b', 'Choir');
+  const scheduled = () => sync(p, { scheduled: true });
+  await scheduled();
+  const [changed, removed] = ['a', 'b'].map((uid) => /** @type {any} */ (db.prepare('SELECT id FROM calendar_events WHERE external_calendar_id = ?').get(uid)).id);
+  home.edit(changed, { title: 'Not allowed' });
+  home.remove(removed);
+  p.server.faults = [{ on: 'update', status: 422 }, { on: 'remove', status: 422 }];
+  for (let i = 0; i < 6; i++) await scheduled();
+  p.server.faults = [];
+  await scheduled();
+  assert.deepEqual(titles(), ['Choir', 'Dentist']);
+});
+
+rule('an event whose account was removed goes to the other account that has it', ['CalDAV'], async (p) => {
+  const [calendar] = p.calendars;
+  const { id } = /** @type {any} */ (db.prepare("INSERT INTO caldav_accounts (name, caldav_url, username, password) SELECT 'Other parent', caldav_url, 'u2', 'p' FROM caldav_accounts RETURNING id").get());
+  db.prepare('INSERT INTO caldav_calendar_selection (account_id, calendar_url, calendar_name, enabled) VALUES (?, ?, ?, 1)').run(id, calendar, calendar);
+  p.put(calendar, 'a', 'Dentist');
+  const scheduled = () => sync(p, { scheduled: true });
+  await scheduled(); await scheduled();
+  p.disconnect();
+  await scheduled();
+  const row = /** @type {any} */ (db.prepare("SELECT * FROM calendar_events WHERE external_calendar_id = 'a'").get());
+  assert.equal(row.caldav_account_id, id);
+  home.edit(row.id, { title: 'Dentist at ten' });
+  await scheduled();
+  assert.deepEqual(there(p), ['Dentist at ten']);
+});
+
+rule('a failed clean-up is shown and made up for', ['CalDAV', 'iCloud'], async (p) => {
+  const [calendar] = p.calendars;
+  p.put(calendar, 'a', 'Choir'); p.put(calendar, 'b', 'Dentist');
+  await sync(p, { scheduled: true });
+  p.removeAll(calendar); p.put(calendar, 'a', 'Choir');
+  db.exec("CREATE TRIGGER test_kept BEFORE DELETE ON calendar_events BEGIN SELECT RAISE(ABORT, 'broken'); END");
+  try {
+    await sync(p, { scheduled: true });
+    assert.match(String(lastError(p)), /could not be removed/);
+    assert.ok(!String(lastError(p)).includes('broken'), 'the status names no database error');
+  } finally { db.exec('DROP TRIGGER test_kept'); }
+  await sync(p, { scheduled: true });
+  assert.deepEqual(titles(), ['Choir']);
+  assert.equal(lastError(p), null);
+});
+
 rule('a silent server does not hang the run or the others', ALL, async (p) => {
   p.server.faults = [{ hang: true }];
   const others = home.providers.filter((other) => other !== p && other.reads);
@@ -266,7 +313,7 @@ rule('a run without changes writes no event', ALL, async (p) => {
   } finally { db.exec('DROP TRIGGER test_count; DROP TABLE test_writes'); }
 });
 
-rule('the schedule fetches only changes', READING, async (p) => {
+rule('the schedule fetches only changes', ['Google', 'ICS feed'], async (p) => {
   for (let i = 0; i < 20; i++) p.put(p.calendars[0], `e${i}`, `Event ${i}`);
   await sync(p, { scheduled: true });
   assert.equal(p.server.delivered, 20);

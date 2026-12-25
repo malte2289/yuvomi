@@ -1710,7 +1710,6 @@ A calendar that cannot be read stops no other one.
 | last_error / last_error_at | TEXT | nullable, at most 500 characters - the last run; cleared by the next run without a problem. Never names an event |
 | failures | INTEGER | NOT NULL, DEFAULT 0 - runs in a row in which nothing worked |
 | next_attempt_at | INTEGER | NOT NULL, DEFAULT 0 - Unix ms; the schedule skips the connection until then: 30 minutes after the first failure, then twice as long each time, at most a day. "Sync now" does not wait |
-| versions | TEXT | nullable - JSON, what server and app looked like after the last quiet run. The schedule skips reading a CalDAV or iCloud account whose `ctag`s and own rows are unchanged, for at most a day |
 
 `calendar_sync_refusals` lists changes a provider refused for good, as "N change(s) could not be sent"
 in the status: `connection_id` and `subject` (PRIMARY KEY), `event_id` (nullable, FK → Calendar Events,
